@@ -1,0 +1,277 @@
+import type { PricePoint, Position, TxInput } from "./types";
+
+const EPS = 1e-9;
+
+export function sortTx(txs: TxInput[]): TxInput[] {
+  // Stable order: by date, deposits first on the same day so buys never see negative cash.
+  const rank: Record<string, number> = { DEPOSIT: 0, SELL: 1, DIVIDEND: 2, BUY: 3, FEE: 4, WITHDRAWAL: 5 };
+  return [...txs].sort((a, b) => a.date.getTime() - b.date.getTime() || rank[a.type] - rank[b.type]);
+}
+
+/** Cash effect of a transaction on the broker wallet. */
+export function cashEffect(tx: TxInput): number {
+  switch (tx.type) {
+    case "DEPOSIT":
+      return tx.amount;
+    case "WITHDRAWAL":
+      return -tx.amount;
+    case "BUY":
+      return -(tx.amount + tx.fees);
+    case "SELL":
+      return tx.amount - tx.fees;
+    case "DIVIDEND":
+      return tx.amount - tx.fees;
+    case "FEE":
+      return -tx.amount;
+  }
+}
+
+/** Effect on net deposits (money you put in minus money you took out). */
+export function depositEffect(tx: TxInput): number {
+  if (tx.type === "DEPOSIT") return tx.amount;
+  if (tx.type === "WITHDRAWAL") return -tx.amount;
+  return 0;
+}
+
+const posKey = (accountId: string, assetId: string) => `${accountId}::${assetId}`;
+
+/**
+ * Replays transactions with the weighted-average cost method.
+ * Buy fees are capitalised into cost; sell fees reduce realised P&L.
+ */
+export function computePositions(txs: TxInput[]): Map<string, Position> {
+  const positions = new Map<string, Position>();
+  for (const tx of sortTx(txs)) {
+    if (!tx.assetId) continue;
+    if (tx.type !== "BUY" && tx.type !== "SELL" && tx.type !== "DIVIDEND") continue;
+    const key = posKey(tx.accountId, tx.assetId);
+    let p = positions.get(key);
+    if (!p) {
+      p = { accountId: tx.accountId, assetId: tx.assetId, quantity: 0, costBasis: 0, avgCost: 0, realized: 0, dividends: 0 };
+      positions.set(key, p);
+    }
+    const qty = tx.quantity ?? 0;
+    if (tx.type === "BUY") {
+      p.quantity += qty;
+      p.costBasis += tx.amount + tx.fees;
+    } else if (tx.type === "SELL") {
+      const sellQty = Math.min(qty, p.quantity);
+      const avg = p.quantity > EPS ? p.costBasis / p.quantity : 0;
+      p.realized += tx.amount - tx.fees - avg * sellQty;
+      p.costBasis -= avg * sellQty;
+      p.quantity -= sellQty;
+      if (p.quantity < EPS) {
+        p.quantity = 0;
+        p.costBasis = 0;
+      }
+    } else {
+      p.dividends += tx.amount - tx.fees;
+    }
+    p.avgCost = p.quantity > EPS ? p.costBasis / p.quantity : 0;
+  }
+  return positions;
+}
+
+/**
+ * Price lookup: latest known price on or before a date. Known prices come from the
+ * price table plus the execution price of every buy/sell (so a fresh buy is valued at cost).
+ */
+export class PriceBook {
+  private series = new Map<string, { t: number; price: number }[]>();
+
+  constructor(prices: PricePoint[], txs: TxInput[] = []) {
+    const add = (assetId: string, date: Date, price: number) => {
+      if (!(price > 0)) return;
+      const arr = this.series.get(assetId) ?? [];
+      arr.push({ t: startOfDay(date).getTime(), price });
+      this.series.set(assetId, arr);
+    };
+    // Trades first so that an explicit price on the same day wins (pushed later, sorted stably).
+    for (const tx of txs) if (tx.assetId && tx.price && (tx.type === "BUY" || tx.type === "SELL")) add(tx.assetId, tx.date, tx.price);
+    for (const p of prices) add(p.assetId, p.date, p.price);
+    for (const arr of this.series.values()) arr.sort((a, b) => a.t - b.t);
+  }
+
+  priceAt(assetId: string, date: Date): number | null {
+    const arr = this.series.get(assetId);
+    if (!arr || arr.length === 0) return null;
+    const t = startOfDay(date).getTime();
+    let lo = 0;
+    let hi = arr.length - 1;
+    let ans = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (arr[mid].t <= t) {
+        ans = mid;
+        lo = mid + 1;
+      } else hi = mid - 1;
+    }
+    return ans === -1 ? null : arr[ans].price;
+  }
+
+  latest(assetId: string): { price: number; date: Date } | null {
+    const arr = this.series.get(assetId);
+    if (!arr || arr.length === 0) return null;
+    const last = arr[arr.length - 1];
+    return { price: last.price, date: new Date(last.t) };
+  }
+}
+
+export function startOfDay(d: Date): Date {
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+}
+
+export interface HoldingRow extends Position {
+  price: number | null;
+  marketValue: number;
+  unrealized: number;
+  unrealizedPct: number;
+}
+
+export interface Summary {
+  netDeposits: number;
+  totalDeposits: number;
+  totalWithdrawals: number;
+  cash: number;
+  holdingsValue: number;
+  marketValue: number;
+  totalReturn: number;
+  returnPct: number;
+  realized: number;
+  unrealized: number;
+  dividends: number;
+  fees: number;
+  xirr: number | null;
+  holdings: HoldingRow[];
+  cashByAccount: Map<string, number>;
+}
+
+export function summarize(txs: TxInput[], book: PriceBook, asOf: Date = new Date()): Summary {
+  const inScope = txs.filter((t) => t.date.getTime() <= asOf.getTime());
+  const positions = computePositions(inScope);
+  let netDeposits = 0;
+  let totalDeposits = 0;
+  let totalWithdrawals = 0;
+  let fees = 0;
+  const cashByAccount = new Map<string, number>();
+  for (const tx of inScope) {
+    netDeposits += depositEffect(tx);
+    if (tx.type === "DEPOSIT") totalDeposits += tx.amount;
+    if (tx.type === "WITHDRAWAL") totalWithdrawals += tx.amount;
+    fees += tx.type === "FEE" ? tx.amount : tx.type === "BUY" || tx.type === "SELL" ? tx.fees : 0;
+    cashByAccount.set(tx.accountId, (cashByAccount.get(tx.accountId) ?? 0) + cashEffect(tx));
+  }
+  const cash = [...cashByAccount.values()].reduce((a, b) => a + b, 0);
+
+  const holdings: HoldingRow[] = [];
+  let holdingsValue = 0;
+  let realized = 0;
+  let unrealized = 0;
+  let dividends = 0;
+  for (const p of positions.values()) {
+    realized += p.realized;
+    dividends += p.dividends;
+    const price = book.priceAt(p.assetId, asOf);
+    const mv = p.quantity * (price ?? p.avgCost);
+    const u = p.quantity > 0 ? mv - p.costBasis : 0;
+    holdingsValue += mv;
+    unrealized += u;
+    holdings.push({ ...p, price, marketValue: mv, unrealized: u, unrealizedPct: p.costBasis > 0 ? u / p.costBasis : 0 });
+  }
+
+  const marketValue = holdingsValue + cash;
+  const totalReturn = marketValue - netDeposits;
+  const flows = inScope
+    .filter((t) => t.type === "DEPOSIT" || t.type === "WITHDRAWAL")
+    .map((t) => ({ date: t.date, amount: t.type === "DEPOSIT" ? -t.amount : t.amount }));
+  if (marketValue > 0) flows.push({ date: asOf, amount: marketValue });
+
+  return {
+    netDeposits,
+    totalDeposits,
+    totalWithdrawals,
+    cash,
+    holdingsValue,
+    marketValue,
+    totalReturn,
+    returnPct: totalDeposits > 0 ? totalReturn / Math.max(netDeposits, EPS) : 0,
+    realized,
+    unrealized,
+    dividends,
+    fees,
+    xirr: xirr(flows),
+    holdings: holdings.sort((a, b) => b.marketValue - a.marketValue),
+    cashByAccount,
+  };
+}
+
+/** Annualised money-weighted return. Flows: negative = money in, positive = money out / final value. */
+export function xirr(flows: { date: Date; amount: number }[]): number | null {
+  if (flows.length < 2) return null;
+  if (!flows.some((f) => f.amount < 0) || !flows.some((f) => f.amount > 0)) return null;
+  const t0 = Math.min(...flows.map((f) => f.date.getTime()));
+  const years = flows.map((f) => (f.date.getTime() - t0) / (365 * 24 * 3600 * 1000));
+  if (Math.max(...years) < 1 / 365) return null;
+  const npv = (r: number) => flows.reduce((s, f, i) => s + f.amount / Math.pow(1 + r, years[i]), 0);
+
+  // Bisection on a wide bracket: robust and fast enough for personal portfolios.
+  let lo = -0.9999;
+  let hi = 100;
+  let fLo = npv(lo);
+  const fHi = npv(hi);
+  if (fLo * fHi > 0) return null;
+  for (let i = 0; i < 200; i++) {
+    const mid = (lo + hi) / 2;
+    const fMid = npv(mid);
+    if (Math.abs(fMid) < 1e-7) return mid;
+    if (fLo * fMid < 0) hi = mid;
+    else {
+      lo = mid;
+      fLo = fMid;
+    }
+  }
+  return (lo + hi) / 2;
+}
+
+export interface HistoryPoint {
+  date: string; // YYYY-MM-DD
+  netDeposits: number;
+  value: number;
+}
+
+/** Daily (or weekly for long ranges) series of portfolio value vs. net deposits. */
+export function buildHistory(txs: TxInput[], book: PriceBook, end: Date = new Date()): HistoryPoint[] {
+  const sorted = sortTx(txs);
+  if (sorted.length === 0) return [];
+  const start = startOfDay(sorted[0].date);
+  const last = startOfDay(end);
+  const days = Math.round((last.getTime() - start.getTime()) / 86400000);
+  const step = days > 730 ? 7 : 1;
+
+  const qty = new Map<string, number>();
+  let cash = 0;
+  let net = 0;
+  let i = 0;
+  const out: HistoryPoint[] = [];
+  for (let d = 0; d <= days; d += step) {
+    const day = new Date(start.getTime() + d * 86400000);
+    const isLast = d + step > days;
+    const cutoff = isLast ? last : day;
+    while (i < sorted.length && startOfDay(sorted[i].date).getTime() <= cutoff.getTime()) {
+      const tx = sorted[i++];
+      cash += cashEffect(tx);
+      net += depositEffect(tx);
+      if (tx.assetId && (tx.type === "BUY" || tx.type === "SELL")) {
+        const q = tx.quantity ?? 0;
+        qty.set(tx.assetId, Math.max(0, (qty.get(tx.assetId) ?? 0) + (tx.type === "BUY" ? q : -q)));
+      }
+    }
+    let value = cash;
+    for (const [assetId, q] of qty) if (q > 0) value += q * (book.priceAt(assetId, cutoff) ?? 0);
+    out.push({ date: cutoff.toISOString().slice(0, 10), netDeposits: round2(net), value: round2(value) });
+    if (isLast) break;
+  }
+  return out;
+}
+
+export const round2 = (n: number) => Math.round(n * 100) / 100;

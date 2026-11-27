@@ -1,0 +1,34 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: borsa
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-borsa}
+      POSTGRES_DB: borsa
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U borsa -d borsa"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  web:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://borsa:${POSTGRES_PASSWORD:-borsa}@db:5432/borsa?schema=public
+      AUTH_SECRET: ${AUTH_SECRET:-change-me-to-a-long-random-string}
+      # Release 1 runs over plain http on your machine/LAN; set to "false" behind HTTPS.
+      INSECURE_COOKIES: "true"
+    ports:
+      - "3000:3000"
+
+volumes:
+  pgdata:

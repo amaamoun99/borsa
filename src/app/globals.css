@@ -1,0 +1,37 @@
+@import "tailwindcss";
+
+@theme {
+  --color-brand: #16a34a;
+  --color-brand-dark: #15803d;
+  --color-brand-soft: #dcfce7;
+  --color-ink: #0f172a;
+  --color-muted: #64748b;
+  --color-line: #e2e8f0;
+  --color-surface: #f8fafc;
+  --color-up: #16a34a;
+  --color-down: #dc2626;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Light-only product: white background is part of the brand. */
+html {
+  color-scheme: light;
+}
+
+body {
+  background: #ffffff;
+  color: var(--color-ink);
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Privacy mode: blur every monetary value and chart axis. */
+html[data-private="true"] .money,
+html[data-private="true"] .recharts-cartesian-axis-tick-value,
+html[data-private="true"] .recharts-tooltip-wrapper {
+  filter: blur(7px);
+  user-select: none;
+}
+
+.pb-safe {
+  padding-bottom: max(env(safe-area-inset-bottom), 0px);
+}

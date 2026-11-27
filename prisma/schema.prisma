@@ -1,0 +1,151 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AssetType {
+  STOCK
+  FUND
+  GOLD
+  CASH_LIKE
+}
+
+enum TxType {
+  DEPOSIT
+  WITHDRAWAL
+  BUY
+  SELL
+  DIVIDEND
+  FEE
+}
+
+model User {
+  id                String              @id @default(cuid())
+  email             String              @unique
+  name              String?
+  passwordHash      String
+  baseCurrency      String              @default("EGP")
+  createdAt         DateTime            @default(now())
+  accounts          BrokerAccount[]
+  customAssets      Asset[]
+  allocationPlans   AllocationPlan[]
+  templates         AllocationTemplate[]
+}
+
+model Broker {
+  id       String          @id @default(cuid())
+  name     String          @unique
+  country  String          @default("EG")
+  color    String          @default("#16A34A")
+  accounts BrokerAccount[]
+}
+
+model BrokerAccount {
+  id           String        @id @default(cuid())
+  userId       String
+  brokerId     String
+  nickname     String
+  currency     String        @default("EGP")
+  createdAt    DateTime      @default(now())
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  broker       Broker        @relation(fields: [brokerId], references: [id])
+  transactions Transaction[]
+
+  @@index([userId])
+}
+
+model Asset {
+  id           String        @id @default(cuid())
+  symbol       String
+  name         String
+  type         AssetType
+  exchange     String        @default("EGX")
+  currency     String        @default("EGP")
+  ownerId      String?
+  owner        User?         @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  prices       Price[]
+  transactions Transaction[]
+  assignments  BucketAssignment[]
+
+  @@unique([symbol, exchange, ownerId])
+}
+
+model Transaction {
+  id        String        @id @default(cuid())
+  accountId String
+  type      TxType
+  assetId   String?
+  quantity  Decimal?      @db.Decimal(20, 6)
+  price     Decimal?      @db.Decimal(20, 6)
+  fees      Decimal       @default(0) @db.Decimal(20, 6)
+  amount    Decimal       @db.Decimal(20, 6)
+  date      DateTime
+  note      String?
+  createdAt DateTime      @default(now())
+  account   BrokerAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  asset     Asset?        @relation(fields: [assetId], references: [id])
+
+  @@index([accountId, date])
+}
+
+model Price {
+  id      String   @id @default(cuid())
+  assetId String
+  date    DateTime @db.Date
+  price   Decimal  @db.Decimal(20, 6)
+  source  String   @default("MANUAL")
+  asset   Asset    @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@unique([assetId, date])
+}
+
+model AllocationPlan {
+  id             String             @id @default(cuid())
+  userId         String
+  name           String
+  active         Boolean            @default(true)
+  driftThreshold Decimal            @default(5) @db.Decimal(6, 2)
+  createdAt      DateTime           @default(now())
+  user           User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  buckets        AllocationBucket[]
+
+  @@index([userId])
+}
+
+model AllocationBucket {
+  id            String             @id @default(cuid())
+  planId        String
+  name          String
+  targetPercent Decimal            @db.Decimal(6, 2)
+  color         String
+  assetTypes    AssetType[]
+  sortOrder     Int                @default(0)
+  plan          AllocationPlan     @relation(fields: [planId], references: [id], onDelete: Cascade)
+  assignments   BucketAssignment[]
+}
+
+model BucketAssignment {
+  id       String           @id @default(cuid())
+  bucketId String
+  assetId  String
+  bucket   AllocationBucket @relation(fields: [bucketId], references: [id], onDelete: Cascade)
+  asset    Asset            @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@unique([bucketId, assetId])
+}
+
+model AllocationTemplate {
+  id          String  @id @default(cuid())
+  name        String
+  description String
+  isSystem    Boolean @default(false)
+  ownerId     String?
+  owner       User?   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  // [{ name, targetPercent, color, assetTypes: AssetType[] }]
+  buckets     Json
+}

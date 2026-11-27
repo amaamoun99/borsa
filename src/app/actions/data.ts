@@ -1,0 +1,248 @@
+"use server";
+
+import type { AssetType, Prisma } from "@prisma/client";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { requireUser } from "@/lib/auth";
+import { db } from "@/lib/db";
+
+export type FormState = { error?: string; ok?: string } | undefined;
+
+const num = z.preprocess((v) => (v === "" || v == null ? undefined : Number(v)), z.number().finite().optional());
+const ASSET_TYPES = ["STOCK", "FUND", "GOLD", "CASH_LIKE"] as const;
+
+function refresh() {
+  revalidatePath("/", "layout");
+}
+
+/* ---------------- Broker accounts ---------------- */
+
+export async function createAccount(_: FormState, form: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const parsed = z
+    .object({ brokerId: z.string().min(1, "Choose a broker"), nickname: z.string().trim().min(1, "Give it a name").max(60), currency: z.string().default("EGP") })
+    .safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  await db.brokerAccount.create({ data: { ...parsed.data, userId: user.id } });
+  refresh();
+  return { ok: "Broker account added" };
+}
+
+export async function deleteAccount(form: FormData) {
+  const user = await requireUser();
+  await db.brokerAccount.deleteMany({ where: { id: String(form.get("id")), userId: user.id } });
+  refresh();
+  redirect("/accounts");
+}
+
+/* ---------------- Assets ---------------- */
+
+export async function createAsset(_: FormState, form: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const parsed = z
+    .object({
+      symbol: z.string().trim().toUpperCase().min(1, "Symbol is required").max(20),
+      name: z.string().trim().min(1, "Name is required").max(120),
+      type: z.enum(ASSET_TYPES),
+      exchange: z.string().trim().toUpperCase().default("EGX"),
+    })
+    .safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const dupe = await db.asset.findFirst({
+    where: { symbol: parsed.data.symbol, exchange: parsed.data.exchange, OR: [{ ownerId: null }, { ownerId: user.id }] },
+  });
+  if (dupe) return { error: `${parsed.data.symbol} already exists` };
+  await db.asset.create({ data: { ...parsed.data, ownerId: user.id } });
+  refresh();
+  return { ok: `${parsed.data.symbol} added` };
+}
+
+/* ---------------- Transactions ---------------- */
+
+const txSchema = z
+  .object({
+    accountId: z.string().min(1, "Choose a broker account"),
+    type: z.enum(["DEPOSIT", "WITHDRAWAL", "BUY", "SELL", "DIVIDEND", "FEE"]),
+    assetId: z.string().optional(),
+    quantity: num,
+    price: num,
+    amount: num,
+    fees: num,
+    date: z.string().min(1, "Pick a date"),
+    note: z.string().max(300).optional(),
+  })
+  .superRefine((v, ctx) => {
+    const trade = v.type === "BUY" || v.type === "SELL";
+    if ((trade || v.type === "DIVIDEND") && !v.assetId) ctx.addIssue({ code: "custom", message: "Choose an asset" });
+    if (trade) {
+      if (!(v.price && v.price > 0)) ctx.addIssue({ code: "custom", message: "Price must be greater than 0" });
+      if (!(v.quantity && v.quantity > 0) && !(v.amount && v.amount > 0))
+        ctx.addIssue({ code: "custom", message: "Enter a quantity (or the total amount)" });
+    } else if (!(v.amount && v.amount > 0)) ctx.addIssue({ code: "custom", message: "Amount must be greater than 0" });
+  });
+
+function toTxData(v: z.infer<typeof txSchema>) {
+  const trade = v.type === "BUY" || v.type === "SELL";
+  const quantity = trade ? (v.quantity && v.quantity > 0 ? v.quantity : v.amount! / v.price!) : null;
+  const amount = trade ? quantity! * v.price! : v.amount!;
+  return {
+    accountId: v.accountId,
+    type: v.type,
+    assetId: trade || v.type === "DIVIDEND" ? v.assetId! : null,
+    quantity,
+    price: trade ? v.price! : null,
+    amount,
+    fees: v.fees ?? 0,
+    date: new Date(`${v.date}T12:00:00Z`),
+    note: v.note || null,
+  };
+}
+
+async function ownsAccount(userId: string, accountId: string) {
+  return !!(await db.brokerAccount.findFirst({ where: { id: accountId, userId } }));
+}
+
+export async function saveTransaction(_: FormState, form: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const parsed = txSchema.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  if (!(await ownsAccount(user.id, parsed.data.accountId))) return { error: "Unknown account" };
+  const data = toTxData(parsed.data);
+  const id = form.get("id") ? String(form.get("id")) : null;
+  if (id) {
+    const existing = await db.transaction.findFirst({ where: { id, account: { userId: user.id } } });
+    if (!existing) return { error: "Transaction not found" };
+    await db.transaction.update({ where: { id }, data });
+  } else {
+    await db.transaction.create({ data });
+  }
+  refresh();
+  redirect(form.get("again") === "1" ? "/transactions/new?saved=1" : "/transactions");
+}
+
+export async function deleteTransaction(form: FormData) {
+  const user = await requireUser();
+  await db.transaction.deleteMany({ where: { id: String(form.get("id")), account: { userId: user.id } } });
+  refresh();
+  redirect("/transactions");
+}
+
+/* ---------------- Prices ---------------- */
+
+export async function savePrices(_: FormState, form: FormData): Promise<FormState> {
+  await requireUser();
+  const dateStr = String(form.get("date") || new Date().toISOString().slice(0, 10));
+  const date = new Date(`${dateStr}T00:00:00Z`);
+  let count = 0;
+  for (const [key, value] of form.entries()) {
+    if (!key.startsWith("price:")) continue;
+    const price = Number(value);
+    if (!value || !Number.isFinite(price) || price <= 0) continue;
+    const assetId = key.slice(6);
+    await db.price.upsert({
+      where: { assetId_date: { assetId, date } },
+      update: { price, source: "MANUAL" },
+      create: { assetId, date, price, source: "MANUAL" },
+    });
+    count++;
+  }
+  refresh();
+  return count ? { ok: `Saved ${count} price${count > 1 ? "s" : ""} for ${dateStr}` } : { error: "Enter at least one price" };
+}
+
+export async function deletePrice(form: FormData) {
+  await requireUser();
+  await db.price.delete({ where: { id: String(form.get("id")) } });
+  refresh();
+}
+
+/* ---------------- Allocation plans ---------------- */
+
+const bucketSchema = z.object({
+  name: z.string().trim().min(1).max(60),
+  targetPercent: z.number().min(0).max(100),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  assetTypes: z.array(z.enum(ASSET_TYPES)),
+  assetIds: z.array(z.string()).default([]),
+});
+const planSchema = z.object({
+  id: z.string().optional(),
+  name: z.string().trim().min(1, "Name your plan").max(60),
+  driftThreshold: z.number().min(0.5).max(50),
+  buckets: z.array(bucketSchema).min(1, "Add at least one bucket").max(10),
+  saveAsTemplate: z.boolean().optional(),
+});
+
+export async function savePlan(input: z.input<typeof planSchema>): Promise<{ error?: string; id?: string }> {
+  const user = await requireUser();
+  const parsed = planSchema.safeParse(input);
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const p = parsed.data;
+  const sum = p.buckets.reduce((a, b) => a + b.targetPercent, 0);
+  if (Math.abs(sum - 100) > 0.01) return { error: `Targets add up to ${sum.toFixed(2)}% — they must total 100%` };
+  // An asset type should belong to one bucket only, otherwise assignment is ambiguous.
+  const seen = new Set<string>();
+  for (const b of p.buckets)
+    for (const t of b.assetTypes) {
+      if (seen.has(t)) return { error: `Asset type ${t} is in more than one bucket` };
+      seen.add(t);
+    }
+
+  const bucketsData = (planId: string): Prisma.AllocationBucketCreateManyInput[] =>
+    p.buckets.map((b, i) => ({ planId, name: b.name, targetPercent: b.targetPercent, color: b.color, assetTypes: b.assetTypes as AssetType[], sortOrder: i }));
+
+  const planId = await db.$transaction(async (tx) => {
+    let id = p.id;
+    if (id) {
+      const own = await tx.allocationPlan.findFirst({ where: { id, userId: user.id } });
+      if (!own) throw new Error("Plan not found");
+      await tx.allocationPlan.update({ where: { id }, data: { name: p.name, driftThreshold: p.driftThreshold } });
+      await tx.allocationBucket.deleteMany({ where: { planId: id } });
+    } else {
+      await tx.allocationPlan.updateMany({ where: { userId: user.id }, data: { active: false } });
+      id = (await tx.allocationPlan.create({ data: { userId: user.id, name: p.name, driftThreshold: p.driftThreshold, active: true } })).id;
+    }
+    for (const [i, b] of bucketsData(id).entries()) {
+      const created = await tx.allocationBucket.create({ data: b });
+      const ids = p.buckets[i].assetIds;
+      if (ids.length) await tx.bucketAssignment.createMany({ data: ids.map((assetId) => ({ bucketId: created.id, assetId })), skipDuplicates: true });
+    }
+    if (p.saveAsTemplate) {
+      await tx.allocationTemplate.create({
+        data: {
+          name: p.name,
+          description: "My custom template",
+          ownerId: user.id,
+          buckets: p.buckets.map(({ name, targetPercent, color, assetTypes }) => ({ name, targetPercent, color, assetTypes })),
+        },
+      });
+    }
+    return id;
+  });
+  refresh();
+  return { id: planId };
+}
+
+export async function activatePlan(form: FormData) {
+  const user = await requireUser();
+  const id = String(form.get("id"));
+  await db.$transaction([
+    db.allocationPlan.updateMany({ where: { userId: user.id }, data: { active: false } }),
+    db.allocationPlan.updateMany({ where: { id, userId: user.id }, data: { active: true } }),
+  ]);
+  refresh();
+}
+
+export async function deletePlan(form: FormData) {
+  const user = await requireUser();
+  await db.allocationPlan.deleteMany({ where: { id: String(form.get("id")), userId: user.id } });
+  refresh();
+  redirect("/allocation");
+}
+
+export async function deleteTemplate(form: FormData) {
+  const user = await requireUser();
+  await db.allocationTemplate.deleteMany({ where: { id: String(form.get("id")), ownerId: user.id, isSystem: false } });
+  refresh();
+}
