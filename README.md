@@ -2,6 +2,10 @@
 
 Track your investments across **Thndr, Telda** and other brokers in one place: net deposits vs current value, P&L, XIRR, charts, and a **target allocation** (e.g. 50 / 30 / 20) with drift alerts and deposit/rebalance calculators.
 
+- **Starter flow** (`/onboarding`): new users pick a risk profile and their brokers, enter deposits/withdrawals/cash and current holdings, and choose a split template. It all becomes opening transactions; an *Adjustment* reconciles cash to the real balance.
+- **Asset types:** stocks, funds, **fixed income** (T-bills, bonds, certificates, fixed income funds), gold, money market/cash.
+- **Risk levels:** every asset is Low / Medium / High (defaults: stocks high, funds and gold medium, fixed income and cash low; custom assets are editable). The dashboard shows the portfolio's risk mix against the user's profile.
+
 ## Run it (Docker)
 
 ```bash

@@ -20,7 +20,7 @@ export type TxDefaults = {
   note?: string | null;
 };
 
-const TYPES = ["DEPOSIT", "BUY", "SELL", "DIVIDEND", "WITHDRAWAL", "FEE"] as const;
+const TYPES = ["DEPOSIT", "BUY", "SELL", "DIVIDEND", "WITHDRAWAL", "FEE", "ADJUSTMENT"] as const;
 
 export function TransactionForm({ accounts, assets, defaults = {}, saved }: { accounts: Account[]; assets: Asset[]; defaults?: TxDefaults; saved?: boolean }) {
   const [state, action, pending] = useActionState<FormState, FormData>(saveTransaction, undefined);
@@ -49,7 +49,7 @@ export function TransactionForm({ accounts, assets, defaults = {}, saved }: { ac
 
       <div>
         <span className="mb-1.5 block text-xs font-medium text-muted">Type</span>
-        <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+        <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-7">
           {TYPES.map((t) => (
             <button
               type="button"
@@ -115,12 +115,15 @@ export function TransactionForm({ accounts, assets, defaults = {}, saved }: { ac
           </Field>
         </>
       ) : (
-        <Field label={type === "DIVIDEND" ? "Dividend amount (gross)" : "Amount"}>
-          <Input name="amount" type="number" step="any" min="0" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required />
+        <Field
+          label={type === "DIVIDEND" ? "Dividend amount (gross)" : type === "ADJUSTMENT" ? "Cash adjustment (+ or −)" : "Amount"}
+          hint={type === "ADJUSTMENT" ? "Corrects cash without counting as a deposit, e.g. past gains or fees. Use a minus sign to reduce cash." : undefined}
+        >
+          <Input name="amount" type="number" step="any" min={type === "ADJUSTMENT" ? undefined : "0"} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required />
         </Field>
       )}
 
-      {type !== "DEPOSIT" && type !== "WITHDRAWAL" && type !== "FEE" && (
+      {type !== "DEPOSIT" && type !== "WITHDRAWAL" && type !== "FEE" && type !== "ADJUSTMENT" && (
         <Field label={type === "DIVIDEND" ? "Tax withheld" : "Fees & commission"}>
           <Input name="fees" type="number" step="any" min="0" inputMode="decimal" defaultValue={defaults.fees ?? ""} placeholder="0" />
         </Field>

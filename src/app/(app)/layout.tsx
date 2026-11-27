@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { logout } from "@/app/actions/auth";
 import { Logo } from "@/components/logo";
 import { BottomNav, PrivacyToggle, SidebarNav } from "@/components/nav";
@@ -6,6 +7,8 @@ import { requireUser } from "@/lib/auth";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
+  // New accounts go through the starter flow first.
+  if (!user.onboardedAt) redirect("/onboarding");
   return (
     <div className="min-h-dvh bg-white lg:flex">
       {/* Desktop sidebar */}

@@ -29,7 +29,7 @@ export async function loadPortfolio(userId: string, opts: { accountId?: string }
     db.asset.findMany({ where: { id: { in: assetIds } } }),
     db.price.findMany({ where: { assetId: { in: assetIds } } }),
   ]);
-  const assets = new Map<string, AssetInfo>(assetRows.map((a) => [a.id, { id: a.id, symbol: a.symbol, name: a.name, type: a.type }]));
+  const assets = new Map<string, AssetInfo>(assetRows.map((a) => [a.id, { id: a.id, symbol: a.symbol, name: a.name, type: a.type, riskLevel: a.riskLevel }]));
   const book = new PriceBook(
     priceRows.map((p) => ({ assetId: p.assetId, date: p.date, price: Number(p.price) })),
     txs,

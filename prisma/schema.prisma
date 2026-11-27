@@ -11,8 +11,15 @@ datasource db {
 enum AssetType {
   STOCK
   FUND
+  FIXED_INCOME
   GOLD
   CASH_LIKE
+}
+
+enum RiskLevel {
+  LOW
+  MEDIUM
+  HIGH
 }
 
 enum TxType {
@@ -22,6 +29,7 @@ enum TxType {
   SELL
   DIVIDEND
   FEE
+  ADJUSTMENT
 }
 
 model User {
@@ -30,6 +38,8 @@ model User {
   name              String?
   passwordHash      String
   baseCurrency      String              @default("EGP")
+  riskProfile       RiskLevel?
+  onboardedAt       DateTime?
   createdAt         DateTime            @default(now())
   accounts          BrokerAccount[]
   customAssets      Asset[]
@@ -64,6 +74,7 @@ model Asset {
   symbol       String
   name         String
   type         AssetType
+  riskLevel    RiskLevel     @default(MEDIUM)
   exchange     String        @default("EGX")
   currency     String        @default("EGP")
   ownerId      String?
@@ -144,6 +155,7 @@ model AllocationTemplate {
   name        String
   description String
   isSystem    Boolean @default(false)
+  riskLevel   RiskLevel?
   ownerId     String?
   owner       User?   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   // [{ name, targetPercent, color, assetTypes: AssetType[] }]

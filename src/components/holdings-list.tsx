@@ -1,11 +1,14 @@
 import { Badge, M } from "@/components/ui";
 import { ASSET_TYPE_LABEL, fmtDate, fmtMoney, fmtNum, fmtPct, toneClass } from "@/lib/format";
+import { RISK_BADGE, RISK_SHORT } from "@/lib/portfolio/risk";
+import type { RiskLevel } from "@/lib/portfolio/types";
 
 export type HoldingRowView = {
   id: string;
   symbol: string;
   name: string;
   type: string;
+  risk?: RiskLevel;
   quantity: number;
   avgCost: number;
   price: number | null;
@@ -42,6 +45,7 @@ export function HoldingsList({ rows, currency }: { rows: HoldingRowView[]; curre
                   <div className="flex items-center gap-2">
                     <span className="font-semibold">{r.symbol}</span>
                     <Badge>{ASSET_TYPE_LABEL[r.type]}</Badge>
+                    {r.risk && <Badge className={RISK_BADGE[r.risk]}>{RISK_SHORT[r.risk]}</Badge>}
                   </div>
                   <p className="max-w-xs truncate text-xs text-muted">
                     {r.name} · {r.brokers.join(", ")}
@@ -78,6 +82,7 @@ export function HoldingsList({ rows, currency }: { rows: HoldingRowView[]; curre
                 <div className="flex items-center gap-2">
                   <span className="font-semibold">{r.symbol}</span>
                   <Badge>{ASSET_TYPE_LABEL[r.type]}</Badge>
+                    {r.risk && <Badge className={RISK_BADGE[r.risk]}>{RISK_SHORT[r.risk]}</Badge>}
                 </div>
                 <p className="truncate text-xs text-muted">{r.name}</p>
               </div>

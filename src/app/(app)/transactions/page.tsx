@@ -14,6 +14,7 @@ const TONE: Record<string, string> = {
   SELL: "bg-violet-50 text-violet-700",
   DIVIDEND: "bg-emerald-50 text-emerald-700",
   FEE: "bg-red-50 text-down",
+  ADJUSTMENT: "bg-slate-100 text-slate-700",
 };
 
 export default async function TransactionsPage({ searchParams }: { searchParams: Promise<{ account?: string; type?: string }> }) {

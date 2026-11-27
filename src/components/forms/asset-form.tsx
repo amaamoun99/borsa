@@ -1,15 +1,23 @@
 "use client";
 
-import { useActionState, useEffect, useRef } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { createAsset, type FormState } from "@/app/actions/data";
 import { Button, Field, Input, Select } from "@/components/ui";
 import { ASSET_TYPE_LABEL } from "@/lib/format";
+import { DEFAULT_RISK, RISK_LEVELS, RISK_SHORT } from "@/lib/portfolio/risk";
+import type { AssetType, RiskLevel } from "@/lib/portfolio/types";
 
 export function AssetForm() {
   const [state, action, pending] = useActionState<FormState, FormData>(createAsset, undefined);
   const ref = useRef<HTMLFormElement>(null);
+  const [type, setType] = useState<AssetType>("STOCK");
+  const [risk, setRisk] = useState<RiskLevel>(DEFAULT_RISK.STOCK);
   useEffect(() => {
-    if (state?.ok) ref.current?.reset();
+    if (state?.ok) {
+      ref.current?.reset();
+      setType("STOCK");
+      setRisk(DEFAULT_RISK.STOCK);
+    }
   }, [state]);
   return (
     <form ref={ref} action={action} className="space-y-4">
@@ -20,10 +28,27 @@ export function AssetForm() {
         <Input name="name" required maxLength={120} />
       </Field>
       <Field label="Type">
-        <Select name="type" defaultValue="STOCK">
+        <Select
+          name="type"
+          value={type}
+          onChange={(e) => {
+            const t = e.target.value as AssetType;
+            setType(t);
+            setRisk(DEFAULT_RISK[t]);
+          }}
+        >
           {Object.entries(ASSET_TYPE_LABEL).map(([k, v]) => (
             <option key={k} value={k}>
               {v}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <Field label="Risk level" hint="Defaults by type: stocks high, funds and gold medium, fixed income and cash low.">
+        <Select name="riskLevel" value={risk} onChange={(e) => setRisk(e.target.value as RiskLevel)}>
+          {RISK_LEVELS.map((r) => (
+            <option key={r} value={r}>
+              {RISK_SHORT[r]}
             </option>
           ))}
         </Select>

@@ -6,11 +6,13 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { DEFAULT_RISK } from "@/lib/portfolio/risk";
 
 export type FormState = { error?: string; ok?: string } | undefined;
 
 const num = z.preprocess((v) => (v === "" || v == null ? undefined : Number(v)), z.number().finite().optional());
-const ASSET_TYPES = ["STOCK", "FUND", "GOLD", "CASH_LIKE"] as const;
+const ASSET_TYPES = ["STOCK", "FUND", "FIXED_INCOME", "GOLD", "CASH_LIKE"] as const;
+const RISK = ["LOW", "MEDIUM", "HIGH"] as const;
 
 function refresh() {
   revalidatePath("/", "layout");
@@ -45,6 +47,7 @@ export async function createAsset(_: FormState, form: FormData): Promise<FormSta
       symbol: z.string().trim().toUpperCase().min(1, "Symbol is required").max(20),
       name: z.string().trim().min(1, "Name is required").max(120),
       type: z.enum(ASSET_TYPES),
+      riskLevel: z.enum(RISK).optional(),
       exchange: z.string().trim().toUpperCase().default("EGX"),
     })
     .safeParse(Object.fromEntries(form));
@@ -53,9 +56,24 @@ export async function createAsset(_: FormState, form: FormData): Promise<FormSta
     where: { symbol: parsed.data.symbol, exchange: parsed.data.exchange, OR: [{ ownerId: null }, { ownerId: user.id }] },
   });
   if (dupe) return { error: `${parsed.data.symbol} already exists` };
-  await db.asset.create({ data: { ...parsed.data, ownerId: user.id } });
+  const riskLevel = parsed.data.riskLevel ?? DEFAULT_RISK[parsed.data.type];
+  await db.asset.create({ data: { ...parsed.data, riskLevel, ownerId: user.id } });
   refresh();
   return { ok: `${parsed.data.symbol} added` };
+}
+
+export async function setAssetRisk(form: FormData) {
+  const user = await requireUser();
+  const riskLevel = z.enum(RISK).parse(form.get("riskLevel"));
+  await db.asset.updateMany({ where: { id: String(form.get("id")), ownerId: user.id }, data: { riskLevel } });
+  refresh();
+}
+
+export async function setRiskProfile(form: FormData) {
+  const user = await requireUser();
+  const riskProfile = z.enum(RISK).parse(form.get("riskProfile"));
+  await db.user.update({ where: { id: user.id }, data: { riskProfile } });
+  refresh();
 }
 
 /* ---------------- Transactions ---------------- */
@@ -63,7 +81,7 @@ export async function createAsset(_: FormState, form: FormData): Promise<FormSta
 const txSchema = z
   .object({
     accountId: z.string().min(1, "Choose a broker account"),
-    type: z.enum(["DEPOSIT", "WITHDRAWAL", "BUY", "SELL", "DIVIDEND", "FEE"]),
+    type: z.enum(["DEPOSIT", "WITHDRAWAL", "BUY", "SELL", "DIVIDEND", "FEE", "ADJUSTMENT"]),
     assetId: z.string().optional(),
     quantity: num,
     price: num,
@@ -79,6 +97,8 @@ const txSchema = z
       if (!(v.price && v.price > 0)) ctx.addIssue({ code: "custom", message: "Price must be greater than 0" });
       if (!(v.quantity && v.quantity > 0) && !(v.amount && v.amount > 0))
         ctx.addIssue({ code: "custom", message: "Enter a quantity (or the total amount)" });
+    } else if (v.type === "ADJUSTMENT") {
+      if (!v.amount) ctx.addIssue({ code: "custom", message: "Enter the adjustment (use a minus sign for a decrease)" });
     } else if (!(v.amount && v.amount > 0)) ctx.addIssue({ code: "custom", message: "Amount must be greater than 0" });
   });
 

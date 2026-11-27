@@ -1,4 +1,4 @@
-import type { AssetType } from "./types";
+import type { AssetType, RiskLevel } from "./types";
 
 export interface BucketDef {
   id: string;
@@ -96,60 +96,83 @@ export interface TemplateBucket {
   assetTypes: AssetType[];
 }
 
-export const SYSTEM_TEMPLATES: { name: string; description: string; buckets: TemplateBucket[] }[] = [
+export interface SystemTemplate {
+  name: string;
+  description: string;
+  riskLevel: RiskLevel;
+  buckets: TemplateBucket[];
+}
+
+export const SYSTEM_TEMPLATES: SystemTemplate[] = [
   {
-    name: "50 / 30 / 20",
-    description: "Half in stocks, a third in equity funds, the rest in safe assets.",
+    name: "Conservative 20 / 30 / 50",
+    description: "Capital preservation first, some growth on top.",
+    riskLevel: "LOW",
     buckets: [
-      { name: "Stocks", targetPercent: 50, color: "#16A34A", assetTypes: ["STOCK"] },
-      { name: "Equity funds", targetPercent: 30, color: "#0EA5E9", assetTypes: ["FUND"] },
-      { name: "Money market & gold", targetPercent: 20, color: "#F59E0B", assetTypes: ["CASH_LIKE", "GOLD"] },
+      { name: "Stocks", targetPercent: 20, color: "#16A34A", assetTypes: ["STOCK"] },
+      { name: "Funds & gold", targetPercent: 30, color: "#0EA5E9", assetTypes: ["FUND", "GOLD"] },
+      { name: "Fixed income & money market", targetPercent: 50, color: "#6366F1", assetTypes: ["FIXED_INCOME", "CASH_LIKE"] },
+    ],
+  },
+  {
+    name: "Income 10 / 20 / 70",
+    description: "Mostly T-bills, certificates and bonds for steady income.",
+    riskLevel: "LOW",
+    buckets: [
+      { name: "Stocks", targetPercent: 10, color: "#16A34A", assetTypes: ["STOCK"] },
+      { name: "Funds & gold", targetPercent: 20, color: "#0EA5E9", assetTypes: ["FUND", "GOLD"] },
+      { name: "Fixed income", targetPercent: 70, color: "#6366F1", assetTypes: ["FIXED_INCOME", "CASH_LIKE"] },
     ],
   },
   {
     name: "Classic 60 / 40",
     description: "The traditional growth vs. stability split.",
+    riskLevel: "MEDIUM",
     buckets: [
       { name: "Equities", targetPercent: 60, color: "#16A34A", assetTypes: ["STOCK", "FUND"] },
-      { name: "Fixed income & money market", targetPercent: 40, color: "#6366F1", assetTypes: ["CASH_LIKE", "GOLD"] },
-    ],
-  },
-  {
-    name: "Conservative 20 / 30 / 50",
-    description: "Capital preservation first, some growth on top.",
-    buckets: [
-      { name: "Stocks", targetPercent: 20, color: "#16A34A", assetTypes: ["STOCK"] },
-      { name: "Funds", targetPercent: 30, color: "#0EA5E9", assetTypes: ["FUND"] },
-      { name: "Money market & fixed income", targetPercent: 50, color: "#6366F1", assetTypes: ["CASH_LIKE"] },
+      { name: "Fixed income, money market & gold", targetPercent: 40, color: "#6366F1", assetTypes: ["FIXED_INCOME", "CASH_LIKE", "GOLD"] },
     ],
   },
   {
     name: "Balanced 40 / 30 / 20 / 10",
-    description: "Diversified across stocks, funds, cash and gold.",
+    description: "Diversified across stocks, funds, fixed income and gold.",
+    riskLevel: "MEDIUM",
     buckets: [
       { name: "Stocks", targetPercent: 40, color: "#16A34A", assetTypes: ["STOCK"] },
       { name: "Equity funds", targetPercent: 30, color: "#0EA5E9", assetTypes: ["FUND"] },
-      { name: "Money market", targetPercent: 20, color: "#6366F1", assetTypes: ["CASH_LIKE"] },
+      { name: "Fixed income & money market", targetPercent: 20, color: "#6366F1", assetTypes: ["FIXED_INCOME", "CASH_LIKE"] },
       { name: "Gold", targetPercent: 10, color: "#F59E0B", assetTypes: ["GOLD"] },
-    ],
-  },
-  {
-    name: "Growth 80 / 15 / 5",
-    description: "Mostly equities with a small cash buffer.",
-    buckets: [
-      { name: "Stocks", targetPercent: 80, color: "#16A34A", assetTypes: ["STOCK"] },
-      { name: "Funds", targetPercent: 15, color: "#0EA5E9", assetTypes: ["FUND", "GOLD"] },
-      { name: "Cash-like", targetPercent: 5, color: "#94A3B8", assetTypes: ["CASH_LIKE"] },
     ],
   },
   {
     name: "Equal weight",
     description: "Same share for each asset class.",
+    riskLevel: "MEDIUM",
     buckets: [
       { name: "Stocks", targetPercent: 25, color: "#16A34A", assetTypes: ["STOCK"] },
       { name: "Funds", targetPercent: 25, color: "#0EA5E9", assetTypes: ["FUND"] },
+      { name: "Fixed income & cash", targetPercent: 25, color: "#6366F1", assetTypes: ["FIXED_INCOME", "CASH_LIKE"] },
       { name: "Gold", targetPercent: 25, color: "#F59E0B", assetTypes: ["GOLD"] },
-      { name: "Cash-like", targetPercent: 25, color: "#6366F1", assetTypes: ["CASH_LIKE"] },
+    ],
+  },
+  {
+    name: "50 / 30 / 20",
+    description: "Half in stocks, a third in equity funds, the rest in safe assets.",
+    riskLevel: "HIGH",
+    buckets: [
+      { name: "Stocks", targetPercent: 50, color: "#16A34A", assetTypes: ["STOCK"] },
+      { name: "Equity funds", targetPercent: 30, color: "#0EA5E9", assetTypes: ["FUND"] },
+      { name: "Fixed income, money market & gold", targetPercent: 20, color: "#F59E0B", assetTypes: ["FIXED_INCOME", "CASH_LIKE", "GOLD"] },
+    ],
+  },
+  {
+    name: "Growth 80 / 15 / 5",
+    description: "Mostly equities with a small safety buffer.",
+    riskLevel: "HIGH",
+    buckets: [
+      { name: "Stocks", targetPercent: 80, color: "#16A34A", assetTypes: ["STOCK"] },
+      { name: "Funds & gold", targetPercent: 15, color: "#0EA5E9", assetTypes: ["FUND", "GOLD"] },
+      { name: "Fixed income & cash", targetPercent: 5, color: "#6366F1", assetTypes: ["FIXED_INCOME", "CASH_LIKE"] },
     ],
   },
 ];

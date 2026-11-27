@@ -4,7 +4,7 @@ const EPS = 1e-9;
 
 export function sortTx(txs: TxInput[]): TxInput[] {
   // Stable order: by date, deposits first on the same day so buys never see negative cash.
-  const rank: Record<string, number> = { DEPOSIT: 0, SELL: 1, DIVIDEND: 2, BUY: 3, FEE: 4, WITHDRAWAL: 5 };
+  const rank: Record<string, number> = { DEPOSIT: 0, ADJUSTMENT: 1, SELL: 2, DIVIDEND: 3, BUY: 4, FEE: 5, WITHDRAWAL: 6 };
   return [...txs].sort((a, b) => a.date.getTime() - b.date.getTime() || rank[a.type] - rank[b.type]);
 }
 
@@ -23,6 +23,8 @@ export function cashEffect(tx: TxInput): number {
       return tx.amount - tx.fees;
     case "FEE":
       return -tx.amount;
+    case "ADJUSTMENT":
+      return tx.amount;
   }
 }
 

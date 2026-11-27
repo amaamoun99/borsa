@@ -13,7 +13,7 @@ export default async function NewPlanPage() {
   return (
     <>
       <PageHeader title="How do you want to split your portfolio?" subtitle="Pick a ready-made template or build your own. You can change everything later." />
-      <PlanBuilder templates={templates} heldAssets={held} />
+      <PlanBuilder templates={templates} heldAssets={held} riskProfile={user.riskProfile} />
     </>
   );
 }

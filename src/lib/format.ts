@@ -33,6 +33,7 @@ export function cn(...parts: (string | false | null | undefined)[]) {
 export const ASSET_TYPE_LABEL: Record<string, string> = {
   STOCK: "Stock",
   FUND: "Fund",
+  FIXED_INCOME: "Fixed income",
   GOLD: "Gold",
   CASH_LIKE: "Money market / cash",
 };
@@ -44,4 +45,5 @@ export const TX_TYPE_LABEL: Record<string, string> = {
   SELL: "Sell",
   DIVIDEND: "Dividend",
   FEE: "Fee",
+  ADJUSTMENT: "Adjustment",
 };

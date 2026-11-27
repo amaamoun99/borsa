@@ -1,11 +1,14 @@
-export type AssetType = "STOCK" | "FUND" | "GOLD" | "CASH_LIKE";
-export type TxType = "DEPOSIT" | "WITHDRAWAL" | "BUY" | "SELL" | "DIVIDEND" | "FEE";
+export type AssetType = "STOCK" | "FUND" | "FIXED_INCOME" | "GOLD" | "CASH_LIKE";
+export type RiskLevel = "LOW" | "MEDIUM" | "HIGH";
+export type TxType = "DEPOSIT" | "WITHDRAWAL" | "BUY" | "SELL" | "DIVIDEND" | "FEE" | "ADJUSTMENT";
 
 /**
  * Normalized transaction used by the engine.
  * - DEPOSIT / WITHDRAWAL / FEE: `amount` is the cash amount (positive).
  * - BUY / SELL: `amount` is gross value (quantity × price); `fees` are extra.
  * - DIVIDEND: `amount` is gross dividend; `fees` are withheld (e.g. tax).
+ * - ADJUSTMENT: signed cash correction (e.g. gains/fees from before tracking started).
+ *   It changes cash, not net deposits.
  */
 export interface TxInput {
   id: string;
@@ -24,6 +27,7 @@ export interface AssetInfo {
   symbol: string;
   name: string;
   type: AssetType;
+  riskLevel?: RiskLevel;
 }
 
 export interface PricePoint {

@@ -3,6 +3,8 @@ import { BrokerBars, Donut, TargetActualBars, ValueChart, type Slice } from "@/c
 import { Kpi } from "@/components/kpi";
 import { Card, CardTitle, EmptyState, LinkButton, M, PageHeader } from "@/components/ui";
 import { DonutTabs } from "@/components/donut-tabs";
+import { RiskCard } from "@/components/risk-card";
+import { DEFAULT_RISK, RISK_COLOR, RISK_LABEL, riskMix } from "@/lib/portfolio/risk";
 import { requireUser } from "@/lib/auth";
 import { ASSET_TYPE_LABEL, fmtMoney, fmtNum, fmtPct, toneClass } from "@/lib/format";
 import { loadPortfolio, mergedHoldings, perAccount } from "@/lib/portfolio/load";
@@ -27,9 +29,12 @@ export default async function Dashboard() {
               : "Log a deposit, then the stocks or funds you bought. Your dashboard builds itself from there."
           }
           action={
-            <LinkButton href={p.accounts.length === 0 ? "/accounts" : "/transactions/new"}>
-              {p.accounts.length === 0 ? "Add broker" : "Add transaction"}
-            </LinkButton>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <LinkButton href="/onboarding">Run the setup guide</LinkButton>
+              <LinkButton href={p.accounts.length === 0 ? "/accounts" : "/transactions/new"} variant="secondary">
+                {p.accounts.length === 0 ? "Add broker manually" : "Add transaction"}
+              </LinkButton>
+            </div>
           }
         />
       </>
@@ -46,6 +51,11 @@ export default async function Dashboard() {
   for (const h of holdings) typeTotals.set(h.asset.type, (typeTotals.get(h.asset.type) ?? 0) + h.marketValue);
   if (s.cash > 0) typeTotals.set("CASH", s.cash);
   const byType: Slice[] = [...typeTotals].map(([k, v]) => ({ name: k === "CASH" ? "Broker cash" : ASSET_TYPE_LABEL[k], value: v }));
+  const mix = riskMix([
+    ...holdings.map((h) => ({ risk: h.asset.riskLevel ?? DEFAULT_RISK[h.asset.type], value: h.marketValue })),
+    { risk: "LOW" as const, value: s.cash },
+  ]);
+  const byRisk: Slice[] = (["LOW", "MEDIUM", "HIGH"] as const).map((r) => ({ name: RISK_LABEL[r], value: mix.totals[r], color: RISK_COLOR[r] }));
   const byAsset: Slice[] = [
     ...holdings.filter((h) => h.marketValue > 0).map((h) => ({ name: h.asset.symbol, value: h.marketValue })),
     ...(s.cash > 0 ? [{ name: "Cash", value: s.cash, color: "#CBD5E1" }] : []),
@@ -84,6 +94,7 @@ export default async function Dashboard() {
               { key: "broker", label: "Broker", node: <Donut data={byBroker} currency={cur} centerLabel="Total" /> },
               { key: "type", label: "Type", node: <Donut data={byType} currency={cur} centerLabel="Total" /> },
               { key: "asset", label: "Asset", node: <Donut data={byAsset} currency={cur} centerLabel="Total" /> },
+              { key: "risk", label: "Risk", node: <Donut data={byRisk} currency={cur} centerLabel="Total" /> },
             ]}
           />
         </Card>
@@ -128,7 +139,9 @@ export default async function Dashboard() {
         </Card>
       </section>
 
-      <Card className="mt-4">
+      <section className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-3">
+      <RiskCard profile={user.riskProfile} overall={mix.overall} shares={{ LOW: mix.share("LOW"), MEDIUM: mix.share("MEDIUM"), HIGH: mix.share("HIGH") }} />
+      <Card className="xl:col-span-2">
         <CardTitle action={<Link href="/holdings" className="text-xs font-medium text-brand hover:underline">All holdings</Link>}>Top holdings</CardTitle>
         <ul className="divide-y divide-line">
           {holdings
@@ -152,6 +165,7 @@ export default async function Dashboard() {
             ))}
         </ul>
       </Card>
+      </section>
     </>
   );
 }

@@ -34,6 +34,7 @@ export default async function HoldingsPage() {
               symbol: h.asset.symbol,
               name: h.asset.name,
               type: h.asset.type,
+              risk: h.asset.riskLevel,
               quantity: h.quantity,
               avgCost: h.avgCost,
               price: h.price,

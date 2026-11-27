@@ -13,7 +13,7 @@ export const getUserId = cache(async (): Promise<string | null> => {
 export async function requireUser() {
   const id = await getUserId();
   if (!id) redirect("/login");
-  const user = await db.user.findUnique({ where: { id }, select: { id: true, email: true, name: true, baseCurrency: true } });
+  const user = await db.user.findUnique({ where: { id }, select: { id: true, email: true, name: true, baseCurrency: true, riskProfile: true, onboardedAt: true } });
   if (!user) redirect("/login");
   return user;
 }

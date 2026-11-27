@@ -1,5 +1,6 @@
-import { PrismaClient, type AssetType, type Prisma } from "@prisma/client";
+import { PrismaClient, type AssetType, type Prisma, type RiskLevel } from "@prisma/client";
 import { SYSTEM_TEMPLATES } from "../src/lib/portfolio/allocation";
+import { DEFAULT_RISK } from "../src/lib/portfolio/risk";
 
 const db = new PrismaClient();
 
@@ -10,7 +11,7 @@ const BROKERS = [
   { name: "Other", country: "EG", color: "#64748B" },
 ];
 
-const ASSETS: { symbol: string; name: string; type: AssetType }[] = [
+const ASSETS: { symbol: string; name: string; type: AssetType; riskLevel?: RiskLevel }[] = [
   { symbol: "COMI", name: "Commercial International Bank (CIB)", type: "STOCK" },
   { symbol: "HRHO", name: "EFG Holding", type: "STOCK" },
   { symbol: "TMGH", name: "Talaat Moustafa Group", type: "STOCK" },
@@ -29,8 +30,14 @@ const ASSETS: { symbol: string; name: string; type: AssetType }[] = [
   { symbol: "BTFH", name: "Beltone Holding", type: "STOCK" },
   { symbol: "EMFD", name: "Emaar Misr", type: "STOCK" },
   { symbol: "ORHD", name: "Orascom Development Egypt", type: "STOCK" },
-  { symbol: "BLT-MEYA", name: "Beltone Meya Meya Fund (EGX100)", type: "FUND" },
-  { symbol: "BLT-B35", name: "Beltone B35 EGX35 LV Fund", type: "FUND" },
+  // Equity funds track the stock market, so they carry high risk.
+  { symbol: "BLT-MEYA", name: "Beltone Meya Meya Fund (EGX100)", type: "FUND", riskLevel: "HIGH" },
+  { symbol: "BLT-B35", name: "Beltone B35 EGX35 LV Fund", type: "FUND", riskLevel: "HIGH" },
+  { symbol: "TBILL", name: "Egyptian Treasury Bills", type: "FIXED_INCOME" },
+  { symbol: "TBOND", name: "Egyptian Treasury Bonds", type: "FIXED_INCOME" },
+  { symbol: "BANK-CD", name: "Bank certificate of deposit (CD)", type: "FIXED_INCOME" },
+  { symbol: "FI-FUND", name: "Fixed Income Fund (generic)", type: "FIXED_INCOME" },
+  { symbol: "SUKUK", name: "Sukuk / corporate bonds (generic)", type: "FIXED_INCOME", riskLevel: "MEDIUM" },
   { symbol: "MM-FUND", name: "Money Market Fund (generic)", type: "CASH_LIKE" },
   { symbol: "GOLD-24K", name: "Gold 24K (per gram)", type: "GOLD" },
   { symbol: "GOLD-FUND", name: "Gold Fund (generic)", type: "GOLD" },
@@ -41,13 +48,16 @@ async function main() {
     await db.broker.upsert({ where: { name: b.name }, update: {}, create: b });
   }
   for (const a of ASSETS) {
+    const riskLevel = a.riskLevel ?? DEFAULT_RISK[a.type];
     const exists = await db.asset.findFirst({ where: { symbol: a.symbol, exchange: "EGX", ownerId: null } });
-    if (!exists) await db.asset.create({ data: { ...a, exchange: "EGX" } });
+    if (exists) await db.asset.update({ where: { id: exists.id }, data: { name: a.name, type: a.type, riskLevel } });
+    else await db.asset.create({ data: { ...a, riskLevel, exchange: "EGX" } });
   }
   for (const t of SYSTEM_TEMPLATES) {
     const exists = await db.allocationTemplate.findFirst({ where: { name: t.name, isSystem: true } });
-    if (exists) await db.allocationTemplate.update({ where: { id: exists.id }, data: { description: t.description, buckets: t.buckets as unknown as Prisma.InputJsonValue } });
-    else await db.allocationTemplate.create({ data: { name: t.name, description: t.description, isSystem: true, buckets: t.buckets as unknown as Prisma.InputJsonValue } });
+    const data = { description: t.description, riskLevel: t.riskLevel, buckets: t.buckets as unknown as Prisma.InputJsonValue };
+    if (exists) await db.allocationTemplate.update({ where: { id: exists.id }, data });
+    else await db.allocationTemplate.create({ data: { ...data, name: t.name, isSystem: true } });
   }
   console.log(`Seeded ${BROKERS.length} brokers, ${ASSETS.length} assets, ${SYSTEM_TEMPLATES.length} templates.`);
 }

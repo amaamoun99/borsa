@@ -4,15 +4,16 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { savePlan } from "@/app/actions/data";
 import { PALETTE } from "@/components/charts";
-import { Button, Card, CardTitle, Field, Input, Select } from "@/components/ui";
+import { Badge, Button, Card, CardTitle, Field, Input, Select } from "@/components/ui";
 import { ASSET_TYPE_LABEL, cn } from "@/lib/format";
-import type { AssetType } from "@/lib/portfolio/types";
+import { RISK_BADGE, RISK_SHORT } from "@/lib/portfolio/risk";
+import type { AssetType, RiskLevel } from "@/lib/portfolio/types";
 
 export type BuilderBucket = { name: string; targetPercent: number; color: string; assetTypes: AssetType[]; assetIds: string[] };
-export type TemplateView = { id: string; name: string; description: string; isSystem: boolean; buckets: Omit<BuilderBucket, "assetIds">[] };
+export type TemplateView = { id: string; name: string; description: string; isSystem: boolean; riskLevel: RiskLevel | null; buckets: Omit<BuilderBucket, "assetIds">[] };
 type HeldAsset = { id: string; symbol: string; name: string; type: AssetType };
 
-const TYPES: AssetType[] = ["STOCK", "FUND", "GOLD", "CASH_LIKE"];
+const TYPES: AssetType[] = ["STOCK", "FUND", "FIXED_INCOME", "GOLD", "CASH_LIKE"];
 
 function MiniDonut({ buckets }: { buckets: { targetPercent: number; color: string }[] }) {
   let acc = 0;
@@ -32,7 +33,9 @@ export function PlanBuilder({
   templates,
   heldAssets,
   initial,
+  riskProfile,
 }: {
+  riskProfile?: RiskLevel | null;
   templates: TemplateView[];
   heldAssets: HeldAsset[];
   initial?: { id: string; name: string; driftThreshold: number; buckets: BuilderBucket[] };
@@ -100,9 +103,12 @@ export function PlanBuilder({
             <button key={t.id} onClick={() => pickTemplate(t)} className="flex min-h-28 items-center gap-4 rounded-2xl border border-line p-4 text-left hover:border-brand hover:bg-brand-soft/30">
               <MiniDonut buckets={t.buckets} />
               <div className="min-w-0">
-                <p className="font-semibold">
-                  {t.name} {!t.isSystem && <span className="ml-1 rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-medium text-brand-dark">Mine</span>}
-                </p>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-semibold">{t.name}</span>
+                  {!t.isSystem && <Badge className="bg-brand-soft text-brand-dark">Mine</Badge>}
+                  {t.riskLevel && <Badge className={RISK_BADGE[t.riskLevel]}>{RISK_SHORT[t.riskLevel]} risk</Badge>}
+                  {t.riskLevel && t.riskLevel === riskProfile && <Badge className="bg-ink text-white">Fits your profile</Badge>}
+                </div>
                 <p className="text-sm text-muted">{t.description}</p>
                 <p className="mt-1 truncate text-xs text-muted">{t.buckets.map((b) => `${b.name} ${b.targetPercent}%`).join(" · ")}</p>
               </div>
