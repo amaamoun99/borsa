@@ -1,0 +1,153 @@
+"use client";
+
+import { useActionState, useMemo, useState } from "react";
+import { saveTransaction, type FormState } from "@/app/actions/data";
+import { Button, Field, Input, Select } from "@/components/ui";
+import { ASSET_TYPE_LABEL, cn, fmtNum, TX_TYPE_LABEL } from "@/lib/format";
+
+type Account = { id: string; nickname: string; currency: string };
+type Asset = { id: string; symbol: string; name: string; type: string };
+export type TxDefaults = {
+  id?: string;
+  accountId?: string;
+  type?: string;
+  assetId?: string | null;
+  quantity?: number | null;
+  price?: number | null;
+  amount?: number | null;
+  fees?: number | null;
+  date?: string;
+  note?: string | null;
+};
+
+const TYPES = ["DEPOSIT", "BUY", "SELL", "DIVIDEND", "WITHDRAWAL", "FEE"] as const;
+
+export function TransactionForm({ accounts, assets, defaults = {}, saved }: { accounts: Account[]; assets: Asset[]; defaults?: TxDefaults; saved?: boolean }) {
+  const [state, action, pending] = useActionState<FormState, FormData>(saveTransaction, undefined);
+  const [type, setType] = useState<string>(defaults.type ?? "DEPOSIT");
+  const [qty, setQty] = useState(defaults.quantity?.toString() ?? "");
+  const [price, setPrice] = useState(defaults.price?.toString() ?? "");
+  const [amount, setAmount] = useState(defaults.type === "BUY" || defaults.type === "SELL" ? "" : (defaults.amount?.toString() ?? ""));
+  const [assetQuery, setAssetQuery] = useState("");
+  const isTrade = type === "BUY" || type === "SELL";
+  const needsAsset = isTrade || type === "DIVIDEND";
+
+  const total = useMemo(() => {
+    const q = Number(qty);
+    const p = Number(price);
+    if (q > 0 && p > 0) return q * p;
+    return null;
+  }, [qty, price]);
+  const derivedQty = !qty && Number(amount) > 0 && Number(price) > 0 ? Number(amount) / Number(price) : null;
+
+  const filteredAssets = assets.filter((a) => !assetQuery || `${a.symbol} ${a.name}`.toLowerCase().includes(assetQuery.toLowerCase()));
+
+  return (
+    <form action={action} className="space-y-5">
+      {defaults.id && <input type="hidden" name="id" value={defaults.id} />}
+      <input type="hidden" name="type" value={type} />
+
+      <div>
+        <span className="mb-1.5 block text-xs font-medium text-muted">Type</span>
+        <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+          {TYPES.map((t) => (
+            <button
+              type="button"
+              key={t}
+              onClick={() => setType(t)}
+              className={cn(
+                "min-h-11 rounded-xl border text-sm font-medium transition-colors",
+                type === t ? "border-brand bg-brand-soft text-brand-dark" : "border-line text-muted hover:bg-surface",
+              )}
+            >
+              {TX_TYPE_LABEL[t]}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <Field label="Broker account">
+          <Select name="accountId" defaultValue={defaults.accountId ?? accounts[0]?.id} required>
+            {accounts.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.nickname} ({a.currency})
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Date">
+          <Input name="date" type="date" defaultValue={defaults.date ?? new Date().toISOString().slice(0, 10)} required />
+        </Field>
+      </div>
+
+      {needsAsset && (
+        <Field label="Asset" hint={<a href="/assets" className="text-brand hover:underline">Can’t find it? Add a custom asset</a>}>
+          <Input placeholder="Search symbol or name…" value={assetQuery} onChange={(e) => setAssetQuery(e.target.value)} className="mb-2" />
+          <Select name="assetId" defaultValue={defaults.assetId ?? ""} required size={1}>
+            <option value="" disabled>
+              Choose asset…
+            </option>
+            {filteredAssets.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.symbol} — {a.name} ({ASSET_TYPE_LABEL[a.type]})
+              </option>
+            ))}
+          </Select>
+        </Field>
+      )}
+
+      {isTrade ? (
+        <>
+          <div className="grid grid-cols-2 gap-4">
+            <Field label="Quantity (shares / units)">
+              <Input name="quantity" type="number" step="any" min="0" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} />
+            </Field>
+            <Field label="Price / NAV per unit">
+              <Input name="price" type="number" step="any" min="0" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} required />
+            </Field>
+          </div>
+          <Field
+            label="…or total amount invested"
+            hint={derivedQty ? `≈ ${fmtNum(derivedQty, 6)} units` : "Handy for funds: enter the amount and NAV, and we work out the units."}
+          >
+            <Input name="amount" type="number" step="any" min="0" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} disabled={!!qty} />
+          </Field>
+        </>
+      ) : (
+        <Field label={type === "DIVIDEND" ? "Dividend amount (gross)" : "Amount"}>
+          <Input name="amount" type="number" step="any" min="0" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required />
+        </Field>
+      )}
+
+      {type !== "DEPOSIT" && type !== "WITHDRAWAL" && type !== "FEE" && (
+        <Field label={type === "DIVIDEND" ? "Tax withheld" : "Fees & commission"}>
+          <Input name="fees" type="number" step="any" min="0" inputMode="decimal" defaultValue={defaults.fees ?? ""} placeholder="0" />
+        </Field>
+      )}
+
+      <Field label="Note (optional)">
+        <Input name="note" defaultValue={defaults.note ?? ""} maxLength={300} />
+      </Field>
+
+      {total != null && isTrade && (
+        <p className="rounded-xl bg-surface px-3 py-2 text-sm">
+          Trade value: <span className="font-semibold tabular-nums">{fmtNum(total, 2)}</span>
+        </p>
+      )}
+      {saved && !state?.error && <p className="rounded-xl bg-brand-soft px-3 py-2 text-sm text-brand-dark">Saved. Add the next one.</p>}
+      {state?.error && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-down">{state.error}</p>}
+
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        {!defaults.id && (
+          <Button type="submit" name="again" value="1" variant="secondary" disabled={pending}>
+            Save &amp; add another
+          </Button>
+        )}
+        <Button type="submit" disabled={pending}>
+          {pending ? "Saving…" : defaults.id ? "Save changes" : "Save transaction"}
+        </Button>
+      </div>
+    </form>
+  );
+}

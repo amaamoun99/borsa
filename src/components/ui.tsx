@@ -55,7 +55,10 @@ export function Field({ label, hint, children, className }: { label: string; hin
 
 export function Badge({ children, className, style }: { children: ReactNode; className?: string; style?: React.CSSProperties }) {
   return (
-    <span className={cn("inline-flex items-center rounded-full bg-surface px-2 py-0.5 text-xs font-medium text-muted", className)} style={style}>
+    <span
+      className={cn("inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium", className?.includes("bg-") ? className : cn("bg-surface text-muted", className))}
+      style={style}
+    >
       {children}
     </span>
   );

@@ -1,36 +1,56 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Borsa — multi-broker portfolio tracker (Release 1 POC)
 
-## Getting Started
+Track your investments across **Thndr, Telda** and other brokers in one place: net deposits vs current value, P&L, XIRR, charts, and a **target allocation** (e.g. 50 / 30 / 20) with drift alerts and deposit/rebalance calculators.
 
-First, run the development server:
+## Run it (Docker)
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+docker compose up -d --build
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000 and create an account. On startup the web container applies migrations and seeds brokers, common EGX assets, Beltone funds and allocation templates.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Set real secrets for anything beyond your own machine:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+AUTH_SECRET=$(openssl rand -hex 32) POSTGRES_PASSWORD=... docker compose up -d --build
+```
 
-## Learn More
+Data lives in the `pgdata` volume, so it survives `docker compose down` (but not `down -v`).
 
-To learn more about Next.js, take a look at the following resources:
+## Develop locally
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+docker compose up -d db        # Postgres only
+cp .env.example .env
+npm install
+npx prisma migrate dev
+npm run db:seed
+npm run dev                    # http://localhost:3000
+npm test                       # portfolio + allocation engine tests
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+**Demo data:** register a throwaway account (e.g. `demo@borsa.test`), then run `npx tsx prisma/demo.ts demo@borsa.test`. It replaces that account's brokers with illustrative Thndr and Telda transactions and prices. The numbers are made up, so don't run it on your real account.
 
-## Deploy on Vercel
+## How it works
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+| Piece | Where |
+|---|---|
+| Data model (users, broker accounts, assets, transactions, prices, allocation plans/templates) | `prisma/schema.prisma` |
+| Portfolio math: weighted-average cost, realised/unrealised P&L, net deposits, XIRR, value history | `src/lib/portfolio/engine.ts` |
+| Allocation math: bucket weights, drift, deposit split, rebalance | `src/lib/portfolio/allocation.ts` |
+| Price provider interface (manual now, live EGX feed later) | `src/lib/prices/provider.ts` |
+| Pages | `src/app/(app)/*` |
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+**Transaction rules**
+- *Deposit / Withdrawal* move cash into or out of a broker and drive **net deposits**.
+- *Buy / Sell*: quantity × price + fees. For funds you can enter the amount + NAV and units are calculated.
+- *Dividend*: gross amount, with tax withheld entered as fees.
+- Holdings with no manual price are valued at their last trade price.
+
+**Current value** = holdings at the latest price + broker cash. **Total return** = current value − net deposits.
+
+## Not in release 1
+Live EGX quotes (needs a licensed data source), CSV import of broker statements, FX conversion between EGP/USD accounts, more brokers/countries, public hosting.
+
+> Allocation templates are generic educational presets, not investment advice.

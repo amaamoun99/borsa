@@ -1,4 +1,4 @@
-import { PrismaClient, type AssetType } from "@prisma/client";
+import { PrismaClient, type AssetType, type Prisma } from "@prisma/client";
 import { SYSTEM_TEMPLATES } from "../src/lib/portfolio/allocation";
 
 const db = new PrismaClient();
@@ -46,8 +46,8 @@ async function main() {
   }
   for (const t of SYSTEM_TEMPLATES) {
     const exists = await db.allocationTemplate.findFirst({ where: { name: t.name, isSystem: true } });
-    if (exists) await db.allocationTemplate.update({ where: { id: exists.id }, data: { description: t.description, buckets: t.buckets } });
-    else await db.allocationTemplate.create({ data: { name: t.name, description: t.description, isSystem: true, buckets: t.buckets } });
+    if (exists) await db.allocationTemplate.update({ where: { id: exists.id }, data: { description: t.description, buckets: t.buckets as unknown as Prisma.InputJsonValue } });
+    else await db.allocationTemplate.create({ data: { name: t.name, description: t.description, isSystem: true, buckets: t.buckets as unknown as Prisma.InputJsonValue } });
   }
   console.log(`Seeded ${BROKERS.length} brokers, ${ASSETS.length} assets, ${SYSTEM_TEMPLATES.length} templates.`);
 }
