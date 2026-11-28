@@ -12,6 +12,7 @@ export default async function NewTransaction({ searchParams }: { searchParams: P
     db.brokerAccount.findMany({ where: { userId: user.id }, orderBy: { createdAt: "asc" } }),
     db.asset.findMany({ where: { OR: [{ ownerId: null }, { ownerId: user.id }] }, orderBy: [{ type: "asc" }, { symbol: "asc" }] }),
   ]);
+  const settings = await db.userAsset.findMany({ where: { userId: user.id, strategy: { not: null } } });
   if (accounts.length === 0)
     return <EmptyState title="Add a broker first" body="Transactions belong to a broker account (e.g. Thndr)." action={<LinkButton href="/accounts">Add broker</LinkButton>} />;
   return (
@@ -21,6 +22,7 @@ export default async function NewTransaction({ searchParams }: { searchParams: P
         <TransactionForm
           accounts={accounts.map((a) => ({ id: a.id, nickname: a.nickname, currency: a.currency }))}
           assets={assets.map((a) => ({ id: a.id, symbol: a.symbol, name: a.name, type: a.type }))}
+          strategies={Object.fromEntries(settings.map((x) => [x.assetId, x.strategy!]))}
           defaults={{ accountId: account }}
           saved={saved === "1"}
         />

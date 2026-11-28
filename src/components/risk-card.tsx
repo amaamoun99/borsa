@@ -1,4 +1,5 @@
 import { setRiskProfile } from "@/app/actions/data";
+import { FormPending, PendingDim } from "@/components/pending";
 import { Badge, Card, CardTitle } from "@/components/ui";
 import { cn } from "@/lib/format";
 import { RISK_BADGE, RISK_COLOR, RISK_LEVELS, RISK_SHORT } from "@/lib/portfolio/risk";
@@ -47,7 +48,11 @@ export function RiskCard({ profile, overall, shares }: { profile: RiskLevel | nu
       {verdict && <p className={cn("mt-4 rounded-xl px-3 py-2 text-sm", verdict.tone)}>{verdict.text}</p>}
 
       <form action={setRiskProfile} className="mt-4">
-        <p className="mb-2 text-xs text-muted">{profile ? "Change your profile" : "Set your risk profile"}</p>
+        <div className="mb-2 flex items-center justify-between">
+          <p className="text-xs text-muted">{profile ? "Change your profile" : "Set your risk profile"}</p>
+          <FormPending />
+        </div>
+        <PendingDim>
         <div className="grid grid-cols-3 gap-2">
           {RISK_LEVELS.map((r) => (
             <button
@@ -63,6 +68,7 @@ export function RiskCard({ profile, overall, shares }: { profile: RiskLevel | nu
             </button>
           ))}
         </div>
+        </PendingDim>
       </form>
       <p className="mt-3 text-[11px] text-muted">Based on each asset’s risk level; broker cash counts as low risk.</p>
     </Card>

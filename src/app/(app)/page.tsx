@@ -4,10 +4,12 @@ import { Kpi } from "@/components/kpi";
 import { Card, CardTitle, EmptyState, LinkButton, M, PageHeader } from "@/components/ui";
 import { DonutTabs } from "@/components/donut-tabs";
 import { RiskCard } from "@/components/risk-card";
+import { StrategyCard } from "@/components/strategy-card";
+import { STRATEGY_COLOR, STRATEGY_LABEL } from "@/lib/portfolio/strategy";
 import { DEFAULT_RISK, RISK_COLOR, RISK_LABEL, riskMix } from "@/lib/portfolio/risk";
 import { requireUser } from "@/lib/auth";
 import { ASSET_TYPE_LABEL, fmtMoney, fmtNum, fmtPct, toneClass } from "@/lib/format";
-import { loadPortfolio, mergedHoldings, perAccount } from "@/lib/portfolio/load";
+import { loadPortfolio, mergedHoldings, perAccount, strategyBreakdown } from "@/lib/portfolio/load";
 import { allocationFor, loadActivePlan } from "@/lib/portfolio/plan";
 
 export const dynamic = "force-dynamic";
@@ -56,6 +58,13 @@ export default async function Dashboard() {
     { risk: "LOW" as const, value: s.cash },
   ]);
   const byRisk: Slice[] = (["LOW", "MEDIUM", "HIGH"] as const).map((r) => ({ name: RISK_LABEL[r], value: mix.totals[r], color: RISK_COLOR[r] }));
+  const strat = strategyBreakdown(holdings);
+  const byStrategy: Slice[] = [
+    { name: STRATEGY_LABEL.FUNDAMENTAL, value: strat.groups.FUNDAMENTAL.value, color: STRATEGY_COLOR.FUNDAMENTAL },
+    { name: STRATEGY_LABEL.TECHNICAL, value: strat.groups.TECHNICAL.value, color: STRATEGY_COLOR.TECHNICAL },
+    { name: "Stocks not marked", value: strat.groups.NONE.value, color: STRATEGY_COLOR.NONE },
+    { name: "Everything else", value: Math.max(0, s.marketValue - strat.stocksValue), color: "#E2E8F0" },
+  ];
   const byAsset: Slice[] = [
     ...holdings.filter((h) => h.marketValue > 0).map((h) => ({ name: h.asset.symbol, value: h.marketValue })),
     ...(s.cash > 0 ? [{ name: "Cash", value: s.cash, color: "#CBD5E1" }] : []),
@@ -95,6 +104,7 @@ export default async function Dashboard() {
               { key: "type", label: "Type", node: <Donut data={byType} currency={cur} centerLabel="Total" /> },
               { key: "asset", label: "Asset", node: <Donut data={byAsset} currency={cur} centerLabel="Total" /> },
               { key: "risk", label: "Risk", node: <Donut data={byRisk} currency={cur} centerLabel="Total" /> },
+              ...(strat.stocksValue > 0 ? [{ key: "strategy", label: "Strategy", node: <Donut data={byStrategy} currency={cur} centerLabel="Total" /> }] : []),
             ]}
           />
         </Card>
@@ -141,7 +151,8 @@ export default async function Dashboard() {
 
       <section className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-3">
       <RiskCard profile={user.riskProfile} overall={mix.overall} shares={{ LOW: mix.share("LOW"), MEDIUM: mix.share("MEDIUM"), HIGH: mix.share("HIGH") }} />
-      <Card className="xl:col-span-2">
+      <StrategyCard groups={strat.groups} stocksValue={strat.stocksValue} portfolioValue={s.marketValue} currency={cur} />
+      <Card>
         <CardTitle action={<Link href="/holdings" className="text-xs font-medium text-brand hover:underline">All holdings</Link>}>Top holdings</CardTitle>
         <ul className="divide-y divide-line">
           {holdings

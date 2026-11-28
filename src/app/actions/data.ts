@@ -1,6 +1,6 @@
 "use server";
 
-import type { AssetType, Prisma } from "@prisma/client";
+import type { AssetType, Prisma, Strategy } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -13,6 +13,7 @@ export type FormState = { error?: string; ok?: string } | undefined;
 const num = z.preprocess((v) => (v === "" || v == null ? undefined : Number(v)), z.number().finite().optional());
 const ASSET_TYPES = ["STOCK", "FUND", "FIXED_INCOME", "GOLD", "CASH_LIKE"] as const;
 const RISK = ["LOW", "MEDIUM", "HIGH"] as const;
+const STRATEGY = ["FUNDAMENTAL", "TECHNICAL"] as const;
 
 function refresh() {
   revalidatePath("/", "layout");
@@ -69,6 +70,25 @@ export async function setAssetRisk(form: FormData) {
   refresh();
 }
 
+/** Sets (or clears, with an empty value) how this user plays a stock: fundamental or technical. */
+export async function setAssetStrategy(form: FormData) {
+  const user = await requireUser();
+  const assetId = String(form.get("assetId") ?? "");
+  const raw = String(form.get("strategy") ?? "");
+  const strategy = raw ? z.enum(STRATEGY).parse(raw) : null;
+  if (!assetId) return;
+  await upsertStrategy(user.id, assetId, strategy);
+  refresh();
+}
+
+async function upsertStrategy(userId: string, assetId: string, strategy: Strategy | null) {
+  await db.userAsset.upsert({
+    where: { userId_assetId: { userId, assetId } },
+    update: { strategy },
+    create: { userId, assetId, strategy },
+  });
+}
+
 export async function setRiskProfile(form: FormData) {
   const user = await requireUser();
   const riskProfile = z.enum(RISK).parse(form.get("riskProfile"));
@@ -89,6 +109,7 @@ const txSchema = z
     fees: num,
     date: z.string().min(1, "Pick a date"),
     note: z.string().max(300).optional(),
+    strategy: z.enum(STRATEGY).or(z.literal("")).optional(),
   })
   .superRefine((v, ctx) => {
     const trade = v.type === "BUY" || v.type === "SELL";
@@ -137,6 +158,9 @@ export async function saveTransaction(_: FormState, form: FormData): Promise<For
   } else {
     await db.transaction.create({ data });
   }
+  // Buying a stock can also (re)mark it as fundamental or technical.
+  if (data.assetId && parsed.data.strategy !== undefined && (data.type === "BUY" || data.type === "SELL"))
+    await upsertStrategy(user.id, data.assetId, parsed.data.strategy || null);
   refresh();
   redirect(form.get("again") === "1" ? "/transactions/new?saved=1" : "/transactions");
 }
@@ -185,6 +209,7 @@ const bucketSchema = z.object({
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
   assetTypes: z.array(z.enum(ASSET_TYPES)),
   assetIds: z.array(z.string()).default([]),
+  strategies: z.array(z.enum(STRATEGY)).default([]),
 });
 const planSchema = z.object({
   id: z.string().optional(),
@@ -208,9 +233,15 @@ export async function savePlan(input: z.input<typeof planSchema>): Promise<{ err
       if (seen.has(t)) return { error: `Asset type ${t} is in more than one bucket` };
       seen.add(t);
     }
+  const seenStrategy = new Set<string>();
+  for (const b of p.buckets)
+    for (const st of b.strategies) {
+      if (seenStrategy.has(st)) return { error: `${st === "FUNDAMENTAL" ? "Fundamental" : "Technical"} stocks are in more than one bucket` };
+      seenStrategy.add(st);
+    }
 
   const bucketsData = (planId: string): Prisma.AllocationBucketCreateManyInput[] =>
-    p.buckets.map((b, i) => ({ planId, name: b.name, targetPercent: b.targetPercent, color: b.color, assetTypes: b.assetTypes as AssetType[], sortOrder: i }));
+    p.buckets.map((b, i) => ({ planId, name: b.name, targetPercent: b.targetPercent, color: b.color, assetTypes: b.assetTypes as AssetType[], strategies: b.strategies, sortOrder: i }));
 
   const planId = await db.$transaction(async (tx) => {
     let id = p.id;
@@ -234,7 +265,7 @@ export async function savePlan(input: z.input<typeof planSchema>): Promise<{ err
           name: p.name,
           description: "My custom template",
           ownerId: user.id,
-          buckets: p.buckets.map(({ name, targetPercent, color, assetTypes }) => ({ name, targetPercent, color, assetTypes })),
+          buckets: p.buckets.map(({ name, targetPercent, color, assetTypes, strategies }) => ({ name, targetPercent, color, assetTypes, strategies })),
         },
       });
     }

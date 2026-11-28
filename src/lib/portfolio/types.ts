@@ -1,5 +1,7 @@
 export type AssetType = "STOCK" | "FUND" | "FIXED_INCOME" | "GOLD" | "CASH_LIKE";
 export type RiskLevel = "LOW" | "MEDIUM" | "HIGH";
+/** FUNDAMENTAL = buy and hold for years; TECHNICAL = short-term / day trading. */
+export type Strategy = "FUNDAMENTAL" | "TECHNICAL";
 export type TxType = "DEPOSIT" | "WITHDRAWAL" | "BUY" | "SELL" | "DIVIDEND" | "FEE" | "ADJUSTMENT";
 
 /**

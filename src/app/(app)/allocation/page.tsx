@@ -27,6 +27,12 @@ export default async function AllocationPage({ searchParams }: { searchParams: P
   const state = allocationFor(p, plan, account || undefined);
   const threshold = Number(plan.driftThreshold);
   const offTrack = state.buckets.filter((b) => Math.abs(b.drift) > threshold);
+  // When the plan splits stocks by strategy, flag stocks that haven't been marked yet.
+  const usesStrategies = plan.buckets.some((b) => b.strategies.length > 0);
+  const unmarked = usesStrategies
+    ? p.summary.holdings.filter((h) => h.quantity > 0 && p.assets.get(h.assetId)?.type === "STOCK" && !p.strategies.has(h.assetId) && (!account || h.accountId === account))
+    : [];
+  const unmarkedSymbols = [...new Set(unmarked.map((h) => p.assets.get(h.assetId)!.symbol))];
 
   return (
     <>
@@ -68,6 +74,15 @@ export default async function AllocationPage({ searchParams }: { searchParams: P
             {offTrack.length
               ? `${offTrack.map((b) => `${b.name} (${b.drift > 0 ? "+" : ""}${b.drift.toFixed(1)} pts)`).join(", ")} ${offTrack.length > 1 ? "are" : "is"} outside your ±${threshold} pt range.`
               : "You’re on track: every bucket is within your drift range."}
+            {unmarkedSymbols.length > 0 && (
+              <span className="mt-1 block text-xs">
+                {unmarkedSymbols.join(", ")} {unmarkedSymbols.length > 1 ? "aren’t" : "isn’t"} marked fundamental or technical yet, so{" "}
+                {unmarkedSymbols.length > 1 ? "they count" : "it counts"} under the plain “Stock” bucket.{" "}
+                <Link href="/holdings?strategy=NONE" className="font-medium underline">
+                  Mark them
+                </Link>
+              </span>
+            )}
             {state.unassignedValue > 0 && (
               <span className="mt-1 block text-xs">
                 <M>{fmtMoney(state.unassignedValue, cur)}</M> isn’t in any bucket. Edit the plan to cover every asset type.

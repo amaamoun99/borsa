@@ -7,12 +7,13 @@ import type { TemplateView } from "@/components/allocation/plan-builder";
 import { Badge, Button, Card, Field, Input, Select } from "@/components/ui";
 import { ASSET_TYPE_LABEL, cn, fmtMoney, fmtNum } from "@/lib/format";
 import { DEFAULT_RISK, RISK_BADGE, RISK_LEVELS, RISK_PROFILE_COPY, RISK_SHORT } from "@/lib/portfolio/risk";
-import type { AssetType, RiskLevel } from "@/lib/portfolio/types";
+import { StrategyToggle } from "@/components/strategy-select";
+import type { AssetType, RiskLevel, Strategy } from "@/lib/portfolio/types";
 
 type Broker = { id: string; name: string; color: string };
 type Asset = { id: string; symbol: string; name: string; type: AssetType; riskLevel: RiskLevel };
 type NewAsset = { symbol: string; name: string; type: AssetType; riskLevel: RiskLevel };
-type HoldingDraft = { key: string; assetId: string; newAsset?: NewAsset; quantity: string; avgCost: string; currentPrice: string };
+type HoldingDraft = { key: string; assetId: string; newAsset?: NewAsset; quantity: string; avgCost: string; currentPrice: string; strategy?: Strategy | null };
 type BrokerDraft = { brokerId: string; nickname: string; startDate: string; deposited: string; withdrawn: string; cash: string; holdings: HoldingDraft[] };
 type Draft = { step: number; risk: RiskLevel | null; brokers: BrokerDraft[]; templateId: string | null };
 
@@ -132,6 +133,7 @@ export function OnboardingWizard({
             quantity: n(h.quantity),
             avgCost: n(h.avgCost),
             currentPrice: h.currentPrice.trim() === "" ? undefined : n(h.currentPrice),
+            strategy: h.strategy ?? undefined,
           })),
         })),
         });
@@ -543,6 +545,12 @@ function HoldingRow({
           <Input type="number" inputMode="decimal" min={0} step="any" value={h.currentPrice} onChange={(e) => onChange({ currentPrice: e.target.value })} placeholder="optional" />
         </Field>
       </div>
+      {(asset?.type ?? h.newAsset?.type) === "STOCK" && (
+        <div className="mt-3">
+          <p className="mb-1.5 text-xs font-medium text-muted">How do you play this stock? (optional)</p>
+          <StrategyToggle value={h.strategy ?? null} onChange={(v) => onChange({ strategy: v })} />
+        </div>
+      )}
       <div className="mt-2 flex items-center justify-between text-xs text-muted">
         <span>
           {n(h.quantity) > 0 && n(h.avgCost) > 0 ? `Cost ${fmtMoney(n(h.quantity) * n(h.avgCost))}` : "For certificates and T-bills: quantity 1, cost = amount invested"}

@@ -28,6 +28,7 @@ export default async function EditPlanPage({ params }: { params: Promise<{ id: s
             targetPercent: Number(b.targetPercent),
             color: b.color,
             assetTypes: b.assetTypes,
+            strategies: b.strategies,
             assetIds: b.assignments.map((a) => a.assetId),
           })),
         }}

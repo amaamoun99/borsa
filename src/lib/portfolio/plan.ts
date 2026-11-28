@@ -19,6 +19,7 @@ export function toBucketDefs(plan: PlanWithBuckets): BucketDef[] {
     targetPercent: Number(b.targetPercent),
     color: b.color,
     assetTypes: b.assetTypes,
+    strategies: b.strategies,
     assetIds: b.assignments.map((a) => a.assetId),
   }));
 }
@@ -30,7 +31,7 @@ export function valuedItems(p: Portfolio, accountId?: string): ValuedItem[] {
     if (accountId && h.accountId !== accountId) continue;
     if (h.marketValue <= 0) continue;
     const a = p.assets.get(h.assetId);
-    items.push({ assetId: h.assetId, type: a?.type ?? "STOCK", value: h.marketValue });
+    items.push({ assetId: h.assetId, type: a?.type ?? "STOCK", strategy: p.strategies.get(h.assetId) ?? null, value: h.marketValue });
   }
   for (const [acc, cash] of p.summary.cashByAccount) {
     if (accountId && acc !== accountId) continue;

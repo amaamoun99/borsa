@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef } from "react";
+import { FormPending, PendingDim } from "@/components/pending";
 import { cn } from "@/lib/format";
 import { RISK_BADGE, RISK_LEVELS, RISK_SHORT } from "@/lib/portfolio/risk";
 import type { RiskLevel } from "@/lib/portfolio/types";
@@ -9,8 +10,9 @@ import type { RiskLevel } from "@/lib/portfolio/types";
 export function RiskSelect({ action, id, value }: { action: (form: FormData) => Promise<void>; id: string; value: RiskLevel }) {
   const ref = useRef<HTMLFormElement>(null);
   return (
-    <form ref={ref} action={action}>
+    <form ref={ref} action={action} className="inline-flex items-center gap-2">
       <input type="hidden" name="id" value={id} />
+      <PendingDim>
       <select
         name="riskLevel"
         defaultValue={value}
@@ -24,6 +26,8 @@ export function RiskSelect({ action, id, value }: { action: (form: FormData) => 
           </option>
         ))}
       </select>
+      </PendingDim>
+      <FormPending label="" />
     </form>
   );
 }

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { LinkPending } from "@/components/pending";
 import { cn } from "@/lib/format";
 
 type Item = { href: string; label: string; icon: string };
@@ -44,6 +45,7 @@ export function SidebarNav() {
         >
           <Icon d={n.icon} />
           {n.label}
+          <LinkPending />
         </Link>
       ))}
     </nav>
@@ -66,6 +68,7 @@ export function BottomNav() {
               <Link key={n.href} href={n.href} className="flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-medium text-ink hover:bg-surface">
                 <Icon d={n.icon} className="text-muted" />
                 {n.label}
+                <LinkPending />
               </Link>
             ))}
           </div>
@@ -77,10 +80,11 @@ export function BottomNav() {
             <Link
               key={n.href}
               href={n.href}
-              className={cn("flex min-h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium", isActive(path, n.href) ? "text-brand" : "text-muted")}
+              className={cn("relative flex min-h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium", isActive(path, n.href) ? "text-brand" : "text-muted")}
             >
               <Icon d={n.icon} />
               {n.label}
+              <LinkPending className="absolute top-2 right-3 ml-0 size-3.5" />
             </Link>
           ))}
           <button

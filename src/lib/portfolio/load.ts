@@ -1,7 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { buildHistory, PriceBook, summarize } from "./engine";
-import type { AssetInfo, TxInput } from "./types";
+import type { AssetInfo, Strategy, TxInput } from "./types";
 
 export async function loadPortfolio(userId: string, opts: { accountId?: string } = {}) {
   const accounts = await db.brokerAccount.findMany({
@@ -25,10 +25,13 @@ export async function loadPortfolio(userId: string, opts: { accountId?: string }
   }));
 
   const assetIds = [...new Set(txs.map((t) => t.assetId).filter(Boolean))] as string[];
-  const [assetRows, priceRows] = await Promise.all([
+  const [assetRows, priceRows, settingRows] = await Promise.all([
     db.asset.findMany({ where: { id: { in: assetIds } } }),
     db.price.findMany({ where: { assetId: { in: assetIds } } }),
+    db.userAsset.findMany({ where: { userId, strategy: { not: null } } }),
   ]);
+  /** Fundamental / technical marking per asset, for this user. */
+  const strategies = new Map<string, Strategy>(settingRows.map((s) => [s.assetId, s.strategy!]));
   const assets = new Map<string, AssetInfo>(assetRows.map((a) => [a.id, { id: a.id, symbol: a.symbol, name: a.name, type: a.type, riskLevel: a.riskLevel }]));
   const book = new PriceBook(
     priceRows.map((p) => ({ assetId: p.assetId, date: p.date, price: Number(p.price) })),
@@ -38,7 +41,7 @@ export async function loadPortfolio(userId: string, opts: { accountId?: string }
   const summary = summarize(txs, book, now);
   const history = buildHistory(txs, book, now);
 
-  return { accounts, txs, assets, book, summary, history };
+  return { accounts, txs, assets, book, summary, history, strategies };
 }
 
 export type Portfolio = Awaited<ReturnType<typeof loadPortfolio>>;
@@ -87,8 +90,34 @@ export function mergedHoldings(p: Portfolio) {
         unrealized,
         unrealizedPct: m.costBasis > 0 ? unrealized / m.costBasis : 0,
         weight: m.marketValue / total,
+        strategy: p.strategies.get(m.assetId) ?? null,
         priceDate: p.book.latest(m.assetId)?.date ?? null,
       };
     })
     .sort((a, b) => b.marketValue - a.marketValue);
+}
+
+export type StrategyKey = Strategy | "NONE";
+
+/**
+ * Stocks grouped by fundamental / technical / not marked. Includes closed positions so that
+ * realised P&L from trading shows up even after a position is sold.
+ */
+export function strategyBreakdown(holdings: ReturnType<typeof mergedHoldings>) {
+  const keys: StrategyKey[] = ["FUNDAMENTAL", "TECHNICAL", "NONE"];
+  const groups = Object.fromEntries(keys.map((k) => [k, { value: 0, cost: 0, unrealized: 0, realized: 0, open: 0 }])) as Record<
+    StrategyKey,
+    { value: number; cost: number; unrealized: number; realized: number; open: number }
+  >;
+  for (const h of holdings) {
+    if (h.asset.type !== "STOCK") continue;
+    const g = groups[h.strategy ?? "NONE"];
+    g.value += h.marketValue;
+    g.cost += h.costBasis;
+    g.unrealized += h.quantity > 0 ? h.unrealized : 0;
+    g.realized += h.realized;
+    if (h.quantity > 0) g.open += 1;
+  }
+  const stocksValue = keys.reduce((s, k) => s + groups[k].value, 0);
+  return { groups, stocksValue, keys };
 }

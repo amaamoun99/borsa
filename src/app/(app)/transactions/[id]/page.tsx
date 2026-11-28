@@ -16,6 +16,7 @@ export default async function EditTransaction({ params }: { params: Promise<{ id
     db.brokerAccount.findMany({ where: { userId: user.id } }),
     db.asset.findMany({ where: { OR: [{ ownerId: null }, { ownerId: user.id }] }, orderBy: [{ type: "asc" }, { symbol: "asc" }] }),
   ]);
+  const settings = await db.userAsset.findMany({ where: { userId: user.id, strategy: { not: null } } });
   return (
     <div className="mx-auto max-w-2xl">
       <PageHeader title="Edit transaction" />
@@ -23,6 +24,7 @@ export default async function EditTransaction({ params }: { params: Promise<{ id
         <TransactionForm
           accounts={accounts.map((a) => ({ id: a.id, nickname: a.nickname, currency: a.currency }))}
           assets={assets.map((a) => ({ id: a.id, symbol: a.symbol, name: a.name, type: a.type }))}
+          strategies={Object.fromEntries(settings.map((x) => [x.assetId, x.strategy!]))}
           defaults={{
             id: tx.id,
             accountId: tx.accountId,

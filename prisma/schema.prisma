@@ -20,6 +20,12 @@ enum AssetType {
   CASH_LIKE
 }
 
+/// How the user plays a stock: buy-and-hold on fundamentals, or short-term technical trading.
+enum Strategy {
+  FUNDAMENTAL
+  TECHNICAL
+}
+
 enum RiskLevel {
   LOW
   MEDIUM
@@ -49,6 +55,7 @@ model User {
   customAssets      Asset[]
   allocationPlans   AllocationPlan[]
   templates         AllocationTemplate[]
+  assetSettings     UserAsset[]
 }
 
 model Broker {
@@ -86,8 +93,21 @@ model Asset {
   prices       Price[]
   transactions Transaction[]
   assignments  BucketAssignment[]
+  userSettings UserAsset[]
 
   @@unique([symbol, exchange, ownerId])
+}
+
+/// Per-user settings for an asset (an asset row can be shared by every user).
+model UserAsset {
+  id       String    @id @default(cuid())
+  userId   String
+  assetId  String
+  strategy Strategy?
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  asset    Asset     @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, assetId])
 }
 
 model Transaction {
@@ -139,6 +159,8 @@ model AllocationBucket {
   targetPercent Decimal            @db.Decimal(6, 2)
   color         String
   assetTypes    AssetType[]
+  /// Stocks marked with one of these strategies go to this bucket (before the type match).
+  strategies    Strategy[]
   sortOrder     Int                @default(0)
   plan          AllocationPlan     @relation(fields: [planId], references: [id], onDelete: Cascade)
   assignments   BucketAssignment[]

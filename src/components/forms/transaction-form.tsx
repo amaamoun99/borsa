@@ -2,8 +2,11 @@
 
 import { useActionState, useMemo, useState } from "react";
 import { saveTransaction, type FormState } from "@/app/actions/data";
+import { StrategyToggle } from "@/components/strategy-select";
 import { Button, Field, Input, Select } from "@/components/ui";
 import { ASSET_TYPE_LABEL, cn, fmtNum, TX_TYPE_LABEL } from "@/lib/format";
+import { STRATEGY_HINT } from "@/lib/portfolio/strategy";
+import type { Strategy } from "@/lib/portfolio/types";
 
 type Account = { id: string; nickname: string; currency: string };
 type Asset = { id: string; symbol: string; name: string; type: string };
@@ -22,13 +25,29 @@ export type TxDefaults = {
 
 const TYPES = ["DEPOSIT", "BUY", "SELL", "DIVIDEND", "WITHDRAWAL", "FEE", "ADJUSTMENT"] as const;
 
-export function TransactionForm({ accounts, assets, defaults = {}, saved }: { accounts: Account[]; assets: Asset[]; defaults?: TxDefaults; saved?: boolean }) {
+export function TransactionForm({
+  accounts,
+  assets,
+  defaults = {},
+  saved,
+  strategies = {},
+}: {
+  accounts: Account[];
+  assets: Asset[];
+  defaults?: TxDefaults;
+  saved?: boolean;
+  /** This user's current fundamental/technical marking per asset id. */
+  strategies?: Record<string, Strategy>;
+}) {
   const [state, action, pending] = useActionState<FormState, FormData>(saveTransaction, undefined);
   const [type, setType] = useState<string>(defaults.type ?? "DEPOSIT");
   const [qty, setQty] = useState(defaults.quantity?.toString() ?? "");
   const [price, setPrice] = useState(defaults.price?.toString() ?? "");
   const [amount, setAmount] = useState(defaults.type === "BUY" || defaults.type === "SELL" ? "" : (defaults.amount?.toString() ?? ""));
   const [assetQuery, setAssetQuery] = useState("");
+  const [assetId, setAssetId] = useState(defaults.assetId ?? "");
+  const [strategy, setStrategy] = useState<Strategy | null>(defaults.assetId ? (strategies[defaults.assetId] ?? null) : null);
+  const selectedAsset = assets.find((a) => a.id === assetId);
   const isTrade = type === "BUY" || type === "SELL";
   const needsAsset = isTrade || type === "DIVIDEND";
 
@@ -84,7 +103,16 @@ export function TransactionForm({ accounts, assets, defaults = {}, saved }: { ac
       {needsAsset && (
         <Field label="Asset" hint={<a href="/assets" className="text-brand hover:underline">Can’t find it? Add a custom asset</a>}>
           <Input placeholder="Search symbol or name…" value={assetQuery} onChange={(e) => setAssetQuery(e.target.value)} className="mb-2" />
-          <Select name="assetId" defaultValue={defaults.assetId ?? ""} required size={1}>
+          <Select
+            name="assetId"
+            value={assetId}
+            onChange={(e) => {
+              setAssetId(e.target.value);
+              setStrategy(strategies[e.target.value] ?? null);
+            }}
+            required
+            size={1}
+          >
             <option value="" disabled>
               Choose asset…
             </option>
@@ -94,6 +122,15 @@ export function TransactionForm({ accounts, assets, defaults = {}, saved }: { ac
               </option>
             ))}
           </Select>
+        </Field>
+      )}
+
+      {isTrade && selectedAsset?.type === "STOCK" && (
+        <Field
+          label="Strategy for this stock"
+          hint={strategy ? STRATEGY_HINT[strategy] : "Optional. Fundamental = hold for years, Technical = short-term trading. Tap again to clear."}
+        >
+          <StrategyToggle name="strategy" value={strategy} onChange={setStrategy} />
         </Field>
       )}
 

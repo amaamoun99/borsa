@@ -1,4 +1,4 @@
-import type { AssetType, RiskLevel } from "./types";
+import type { AssetType, RiskLevel, Strategy } from "./types";
 
 export interface BucketDef {
   id: string;
@@ -6,12 +6,14 @@ export interface BucketDef {
   targetPercent: number; // 0..100
   color: string;
   assetTypes: AssetType[];
-  assetIds: string[]; // explicit assignments override asset types
+  strategies?: Strategy[]; // stocks marked with these strategies land here
+  assetIds: string[]; // explicit assignments override everything
 }
 
 export interface ValuedItem {
   assetId: string | null; // null = broker cash
   type: AssetType;
+  strategy?: Strategy | null;
   value: number;
 }
 
@@ -34,6 +36,10 @@ export function bucketFor(item: ValuedItem, buckets: BucketDef[]): BucketDef | n
   if (item.assetId) {
     const explicit = buckets.find((b) => b.assetIds.includes(item.assetId!));
     if (explicit) return explicit;
+  }
+  if (item.strategy) {
+    const byStrategy = buckets.find((b) => b.strategies?.includes(item.strategy!));
+    if (byStrategy) return byStrategy;
   }
   return buckets.find((b) => b.assetTypes.includes(item.type)) ?? null;
 }
@@ -94,6 +100,7 @@ export interface TemplateBucket {
   targetPercent: number;
   color: string;
   assetTypes: AssetType[];
+  strategies?: Strategy[];
 }
 
 export interface SystemTemplate {
@@ -163,6 +170,17 @@ export const SYSTEM_TEMPLATES: SystemTemplate[] = [
       { name: "Stocks", targetPercent: 50, color: "#16A34A", assetTypes: ["STOCK"] },
       { name: "Equity funds", targetPercent: 30, color: "#0EA5E9", assetTypes: ["FUND"] },
       { name: "Fixed income, money market & gold", targetPercent: 20, color: "#F59E0B", assetTypes: ["FIXED_INCOME", "CASH_LIKE", "GOLD"] },
+    ],
+  },
+  {
+    name: "Core & trading 30 / 20 / 30 / 20",
+    description: "Long-term fundamental stocks, a trading sleeve, funds and a safety cushion.",
+    riskLevel: "HIGH",
+    buckets: [
+      { name: "Fundamental stocks", targetPercent: 30, color: "#16A34A", assetTypes: ["STOCK"], strategies: ["FUNDAMENTAL"] },
+      { name: "Technical trading", targetPercent: 20, color: "#F97316", assetTypes: [], strategies: ["TECHNICAL"] },
+      { name: "Funds & gold", targetPercent: 30, color: "#0EA5E9", assetTypes: ["FUND", "GOLD"] },
+      { name: "Fixed income & cash", targetPercent: 20, color: "#6366F1", assetTypes: ["FIXED_INCOME", "CASH_LIKE"] },
     ],
   },
   {

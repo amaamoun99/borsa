@@ -7,9 +7,10 @@ import { PALETTE } from "@/components/charts";
 import { Badge, Button, Card, CardTitle, Field, Input, Select } from "@/components/ui";
 import { ASSET_TYPE_LABEL, cn } from "@/lib/format";
 import { RISK_BADGE, RISK_SHORT } from "@/lib/portfolio/risk";
-import type { AssetType, RiskLevel } from "@/lib/portfolio/types";
+import { STRATEGIES, STRATEGY_LABEL } from "@/lib/portfolio/strategy";
+import type { AssetType, RiskLevel, Strategy } from "@/lib/portfolio/types";
 
-export type BuilderBucket = { name: string; targetPercent: number; color: string; assetTypes: AssetType[]; assetIds: string[] };
+export type BuilderBucket = { name: string; targetPercent: number; color: string; assetTypes: AssetType[]; strategies?: Strategy[]; assetIds: string[] };
 export type TemplateView = { id: string; name: string; description: string; isSystem: boolean; riskLevel: RiskLevel | null; buckets: Omit<BuilderBucket, "assetIds">[] };
 type HeldAsset = { id: string; symbol: string; name: string; type: AssetType };
 
@@ -51,11 +52,12 @@ export function PlanBuilder({
 
   const sum = useMemo(() => buckets.reduce((a, b) => a + (Number(b.targetPercent) || 0), 0), [buckets]);
   const usedTypes = (except: number) => new Set(buckets.flatMap((b, i) => (i === except ? [] : b.assetTypes)));
+  const usedStrategies = (except: number) => new Set(buckets.flatMap((b, i) => (i === except ? [] : (b.strategies ?? []))));
 
   const pickTemplate = (t: TemplateView | null) => {
     if (t) {
       setName(t.name);
-      setBuckets(t.buckets.map((b) => ({ ...b, assetIds: [] })));
+      setBuckets(t.buckets.map((b) => ({ ...b, strategies: b.strategies ?? [], assetIds: [] })));
     } else {
       setName("My plan");
       setBuckets([
@@ -174,9 +176,35 @@ export function PlanBuilder({
                   );
                 })}
               </div>
+              <p className="mt-4 mb-2 text-xs font-medium text-muted">Also includes stocks marked as</p>
+              <div className="flex flex-wrap gap-2">
+                {STRATEGIES.map((st) => {
+                  const list = b.strategies ?? [];
+                  const on = list.includes(st);
+                  const disabled = !on && usedStrategies(i).has(st);
+                  return (
+                    <button
+                      type="button"
+                      key={st}
+                      disabled={disabled}
+                      onClick={() => update(i, { strategies: on ? list.filter((x) => x !== st) : [...list, st] })}
+                      className={cn(
+                        "min-h-10 rounded-full border px-3 text-sm",
+                        on ? (st === "FUNDAMENTAL" ? "border-emerald-500 bg-emerald-50 text-emerald-700" : "border-orange-400 bg-orange-50 text-orange-700") : "border-line text-muted",
+                        disabled && "cursor-not-allowed opacity-40",
+                      )}
+                    >
+                      {STRATEGY_LABEL[st]} stocks
+                    </button>
+                  );
+                })}
+              </div>
             </Card>
           );
         })}
+        <p className="text-xs text-muted">
+          Stocks you’ve marked Fundamental or Technical go to the bucket with that tag. Unmarked stocks follow the “Stock” type. Mark stocks on the Holdings page.
+        </p>
         <Button variant="secondary" type="button" onClick={add} className="w-full" disabled={buckets.length >= 10}>
           + Add bucket
         </Button>

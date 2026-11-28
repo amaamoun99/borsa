@@ -62,6 +62,7 @@ export default async function AccountDetail({ params }: { params: Promise<{ id: 
               name: h.asset.name,
               type: h.asset.type,
               risk: h.asset.riskLevel,
+              strategy: h.strategy,
               quantity: h.quantity,
               avgCost: h.avgCost,
               price: h.price,
