@@ -36,6 +36,29 @@ npm test                       # portfolio + allocation engine tests
 
 **Demo data:** register a throwaway account (e.g. `demo@borsa.test`), then run `npx tsx prisma/demo.ts demo@borsa.test`. It replaces that account's brokers with illustrative Thndr and Telda transactions and prices. The numbers are made up, so don't run it on your real account.
 
+## Deploy: Vercel + Supabase
+
+1. **Supabase:** create a project in a region close to your users (e.g. Frankfurt, `eu-central-1`). Under **Connect → ORM / Prisma**, copy:
+   - **Transaction pooler** (port 6543). This becomes `DATABASE_URL`; append `?pgbouncer=true&connection_limit=1`.
+   - **Session pooler** (port 5432). This becomes `DIRECT_URL`. It works on IPv4 networks, unlike `db.<ref>.supabase.co`.
+2. **Create the tables and reference data** from your machine (put both URLs in `.env`, or set them in the shell):
+   ```bash
+   npx prisma migrate deploy
+   npm run db:seed
+   ```
+   Run `migrate deploy` again whenever a new migration is added. The `enable_rls` migration turns on row-level security with no policies, so Supabase's auto-generated Data API can't read or write the tables. The app connects as the table owner and is unaffected.
+3. **GitHub:** push the repo to a private GitHub repository.
+4. **Vercel:** import the repo (framework: Next.js) and set **Settings → Functions → Region** to the same area as Supabase (e.g. `fra1`). Then add these environment variables:
+   | Name | Value |
+   |---|---|
+   | `DATABASE_URL` | transaction pooler URL (6543) with `?pgbouncer=true&connection_limit=1` |
+   | `DIRECT_URL` | session pooler URL (5432) |
+   | `AUTH_SECRET` | a new random string (`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`) |
+
+   Leave `INSECURE_COOKIES` unset, because Vercel serves HTTPS. Deploy, and every push to `main` redeploys.
+
+> Anyone with the URL can register. Keep it private while testing, and note that manual prices are currently shared across users.
+
 ## How it works
 
 | Piece | Where |

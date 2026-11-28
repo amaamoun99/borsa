@@ -24,6 +24,7 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgresql://borsa:${POSTGRES_PASSWORD:-borsa}@db:5432/borsa?schema=public
+      DIRECT_URL: postgresql://borsa:${POSTGRES_PASSWORD:-borsa}@db:5432/borsa?schema=public
       AUTH_SECRET: ${AUTH_SECRET:-change-me-to-a-long-random-string}
       # Release 1 runs over plain http on your machine/LAN; set to "false" behind HTTPS.
       INSECURE_COOKIES: "true"

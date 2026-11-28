@@ -1,11 +1,15 @@
 generator client {
   provider      = "prisma-client-js"
-  binaryTargets = ["native", "debian-openssl-3.0.x"]
+  // native: your machine · debian: the Docker image · rhel: Vercel functions
+  binaryTargets = ["native", "debian-openssl-3.0.x", "rhel-openssl-3.0.x"]
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  // App queries. On Supabase: the transaction pooler (port 6543) + ?pgbouncer=true&connection_limit=1
+  url       = env("DATABASE_URL")
+  // Migrations. On Supabase: the session pooler (port 5432). Locally/Docker: same as DATABASE_URL.
+  directUrl = env("DIRECT_URL")
 }
 
 enum AssetType {
