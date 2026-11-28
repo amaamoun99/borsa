@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Card, CardTitle, M, PageHeader } from "@/components/ui";
+import { Card, CardTitle, LinkButton, M, PageHeader } from "@/components/ui";
 import { AccountForm } from "@/components/forms/account-form";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -14,7 +14,15 @@ export default async function AccountsPage() {
   const rows = perAccount(p);
   return (
     <>
-      <PageHeader title="Brokers" subtitle="Each app you invest with: Thndr, Telda and more." />
+      <PageHeader
+        title="Brokers"
+        subtitle="Each app you invest with: Thndr, Telda and more."
+        action={
+          <LinkButton href="/onboarding" variant="secondary">
+            Run setup guide
+          </LinkButton>
+        }
+      />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="space-y-3 lg:col-span-2">
           {rows.length === 0 && <Card className="text-sm text-muted">No broker accounts yet. Add one to get started.</Card>}

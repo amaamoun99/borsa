@@ -15,6 +15,7 @@ export const NAV: Item[] = [
   { href: "/prices", label: "Prices", icon: "M3 17l6-6 4 4 8-8M14 7h7v7" },
   { href: "/accounts", label: "Brokers", icon: "M3 21h18M5 21V10l7-5 7 5v11M9 21v-6h6v6" },
   { href: "/assets", label: "Assets", icon: "M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5" },
+  { href: "/onboarding", label: "Setup guide", icon: "M9 11l3 3 8-8M20 12v7a2 2 0 01-2 2H6a2 2 0 01-2-2V5a2 2 0 012-2h9" },
 ];
 const MOBILE_MAIN = ["/", "/holdings", "/allocation", "/transactions"];
 

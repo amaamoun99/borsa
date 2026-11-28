@@ -114,7 +114,9 @@ export function OnboardingWizard({
   const finish = () => {
     setError(null);
     start(async () => {
-      const res = await completeOnboarding({
+      let res: { error?: string };
+      try {
+        res = await completeOnboarding({
         riskProfile: d.risk!,
         templateId: d.templateId,
         brokers: d.brokers.map((b) => ({
@@ -132,7 +134,12 @@ export function OnboardingWizard({
             currentPrice: h.currentPrice.trim() === "" ? undefined : n(h.currentPrice),
           })),
         })),
-      });
+        });
+      } catch {
+        // The request itself failed: usually the app was updated while this page was open
+        // (the old save action no longer exists), or the connection dropped. The draft is kept.
+        return setError("We couldn’t reach the server — the app may have been updated while this page was open. Reload the page and press Finish again; your answers are saved.");
+      }
       if (res.error) return setError(res.error);
       try {
         localStorage.removeItem(DRAFT_KEY);
