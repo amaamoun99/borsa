@@ -47,6 +47,7 @@ export function TransactionForm({
   const [assetQuery, setAssetQuery] = useState("");
   const [assetId, setAssetId] = useState(defaults.assetId ?? "");
   const [strategy, setStrategy] = useState<Strategy | null>(defaults.assetId ? (strategies[defaults.assetId] ?? null) : null);
+  const [existing, setExisting] = useState(false);
   const selectedAsset = assets.find((a) => a.id === assetId);
   const isTrade = type === "BUY" || type === "SELL";
   const needsAsset = isTrade || type === "DIVIDEND";
@@ -125,6 +126,18 @@ export function TransactionForm({
         </Field>
       )}
 
+      {type === "BUY" && !defaults.id && (
+        <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line px-3 py-3 text-sm">
+          <input type="checkbox" name="existing" value="1" checked={existing} onChange={(e) => setExisting(e.target.checked)} className="mt-0.5 size-4 accent-[var(--color-brand)]" />
+          <span>
+            <span className="font-medium">I already owned this before I started tracking</span>
+            <span className="mt-0.5 block text-muted">
+              For a holding you forgot when setting up. It&apos;s added at your average cost without taking cash out of the broker or changing net deposits.
+            </span>
+          </span>
+        </label>
+      )}
+
       {isTrade && selectedAsset?.type === "STOCK" && (
         <Field
           label="Strategy for this stock"
@@ -140,7 +153,7 @@ export function TransactionForm({
             <Field label="Quantity (shares / units)">
               <Input name="quantity" type="number" step="any" min="0" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} />
             </Field>
-            <Field label="Price / NAV per unit">
+            <Field label={existing && type === "BUY" ? "Average cost per unit" : "Price / NAV per unit"}>
               <Input name="price" type="number" step="any" min="0" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} required />
             </Field>
           </div>
@@ -150,6 +163,11 @@ export function TransactionForm({
           >
             <Input name="amount" type="number" step="any" min="0" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} disabled={!!qty} />
           </Field>
+          {existing && type === "BUY" && (
+            <Field label="Current price per unit (optional)" hint="Saved as today's price so the holding is valued correctly. Leave empty to value it at your average cost.">
+              <Input name="currentPrice" type="number" step="any" min="0" inputMode="decimal" />
+            </Field>
+          )}
         </>
       ) : (
         <Field

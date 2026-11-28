@@ -110,6 +110,9 @@ const txSchema = z
     date: z.string().min(1, "Pick a date"),
     note: z.string().max(300).optional(),
     strategy: z.enum(STRATEGY).or(z.literal("")).optional(),
+    /** "1" = a holding owned before tracking started (BUY only, new transactions only). */
+    existing: z.literal("1").optional(),
+    currentPrice: num,
   })
   .superRefine((v, ctx) => {
     const trade = v.type === "BUY" || v.type === "SELL";
@@ -155,6 +158,28 @@ export async function saveTransaction(_: FormState, form: FormData): Promise<For
     const existing = await db.transaction.findFirst({ where: { id, account: { userId: user.id } } });
     if (!existing) return { error: "Transaction not found" };
     await db.transaction.update({ where: { id }, data });
+  } else if (parsed.data.existing && data.type === "BUY") {
+    // A holding bought before tracking started was paid for with money already counted in the
+    // opening deposits, and the opening ADJUSTMENT treated that money as lost. The offsetting
+    // ADJUSTMENT puts it back, so cash and net deposits stay exactly as they were.
+    const cost = data.amount + data.fees;
+    const today = new Date(new Date().toISOString().slice(0, 10) + "T00:00:00Z");
+    const currentPrice = parsed.data.currentPrice;
+    await db.$transaction([
+      db.transaction.create({ data: { ...data, note: data.note ?? "Existing holding" } }),
+      db.transaction.create({
+        data: { accountId: data.accountId, type: "ADJUSTMENT", amount: cost, date: data.date, note: "Existing holding: paid from money already counted" },
+      }),
+      ...(currentPrice && currentPrice > 0
+        ? [
+            db.price.upsert({
+              where: { assetId_date: { assetId: data.assetId!, date: today } },
+              update: { price: currentPrice },
+              create: { assetId: data.assetId!, date: today, price: currentPrice },
+            }),
+          ]
+        : []),
+    ]);
   } else {
     await db.transaction.create({ data });
   }
