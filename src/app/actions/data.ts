@@ -403,6 +403,9 @@ export async function savePlan(input: z.input<typeof planSchema>): Promise<{ err
   const p = parsed.data;
   const sum = p.buckets.reduce((a, b) => a + b.targetPercent, 0);
   if (Math.abs(sum - 100) > 0.01) return { error: `Targets add up to ${sum.toFixed(2)}% — they must total 100%` };
+  // A bucket with no rule can never hold anything, however it is named.
+  const empty = p.buckets.find((b) => !b.assetTypes.length && !b.strategies.length && !b.assetIds.length);
+  if (empty) return { error: `“${empty.name}” would always be empty. Pick an asset type for it, e.g. Gold, or assign an asset to it.` };
   // An asset type should belong to one bucket only, otherwise assignment is ambiguous.
   const seen = new Set<string>();
   for (const b of p.buckets)

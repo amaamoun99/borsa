@@ -8,7 +8,8 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { cn, fmtMoney, fmtPct, toneClass } from "@/lib/format";
 import { loadPortfolio } from "@/lib/portfolio/load";
-import { allocationFor, loadActivePlan } from "@/lib/portfolio/plan";
+import { bucketFor } from "@/lib/portfolio/allocation";
+import { allocationFor, loadActivePlan, toBucketDefs, valuedItems } from "@/lib/portfolio/plan";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +27,10 @@ export default async function AllocationPage({ searchParams }: { searchParams: P
 
   const state = allocationFor(p, plan, account || undefined);
   const threshold = Number(plan.driftThreshold);
+  // Holdings no bucket picks up are listed, so nothing you own silently disappears from this page.
+  const defs = toBucketDefs(plan);
+  const unassigned = valuedItems(p, account || undefined).filter((i) => i.assetId !== null && !bucketFor(i, defs));
+  const unassignedSymbols = [...new Set(unassigned.map((i) => p.assets.get(i.assetId!)?.symbol))].join(", ");
   const offTrack = state.buckets.filter((b) => Math.abs(b.drift) > threshold);
   // When the plan splits stocks by strategy, flag stocks that haven't been marked yet.
   const usesStrategies = plan.buckets.some((b) => b.strategies.length > 0);
@@ -126,6 +131,23 @@ export default async function AllocationPage({ searchParams }: { searchParams: P
                         </td>
                       </tr>
                     ))}
+                    {state.unassignedValue > 0 && (
+                      <tr className="bg-amber-50">
+                        <td className="py-2.5 font-medium">
+                          Not in any bucket
+                          <span className="block text-xs font-normal text-amber-800">
+                            {unassignedSymbols} ·{" "}
+                            <Link href={`/allocation/${plan.id}/edit`} className="underline">
+                              Add to a bucket
+                            </Link>
+                          </span>
+                        </td>
+                        <td className="py-2.5 text-right tabular-nums"><M>{fmtMoney(state.unassignedValue, cur)}</M></td>
+                        <td className="py-2.5 text-right text-muted">—</td>
+                        <td className="py-2.5 text-right text-muted">—</td>
+                        <td className="py-2.5 text-right text-muted">—</td>
+                      </tr>
+                    )}
                     {state.cash > 0 && (
                       <tr>
                         <td className="py-2.5 font-medium">
