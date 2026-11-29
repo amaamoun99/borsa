@@ -33,6 +33,8 @@ npx tsx prisma/demo.ts <email>     # replaces that user's brokers with fake demo
 
 **Transfers** between brokers are two rows (`TRANSFER_OUT`, `TRANSFER_IN`) sharing a `transferId`. They move units and cost basis, no cash; the cost counts as net deposits moving between the accounts. `resolveTransfers` recomputes that cost and must run on the full ledger before filtering by account. Delete both legs together.
 
+**Cash corrections.** The Adjustment form asks whether the money counts in net deposits; if it does, `toTxData` saves it as a `DEPOSIT`/`WITHDRAWAL` instead (also when editing an old adjustment).
+
 **Ledger validation.** `validateLedger` (`engine.ts`) requires every broker account to end each day with cash ≥ 0 and no short positions (checked per day, so same-day buy/sell in either entry order passes; same-day replay order is inflows → BUY → SELL → outflows). `checkLedgerChange` (`ledger-check.ts`) runs it on add/edit/delete of a transaction and only blocks changes that create or worsen a problem, so legacy out-of-balance data stays editable. The transaction form shows live cash/share hints from `loadBalances`.
 
 **Mutations** are server actions in `src/app/actions/` (`auth.ts`, `data.ts`, `onboarding.ts`): zod-validate `FormData`, call `requireUser()`, scope every query by `userId` (e.g. `deleteMany({ where: { id, userId } })`), then `revalidatePath("/", "layout")`. Forms use the `FormState` (`{ error?, ok? }`) return shape with `useActionState`.

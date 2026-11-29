@@ -59,6 +59,9 @@ export function TransactionForm({
   const [note, setNote] = useState(defaults.note ?? "");
   const [currentPrice, setCurrentPrice] = useState("");
   const [toAccountId, setToAccountId] = useState("");
+  // A saved adjustment was never counted; a new one makes the user choose.
+  const [counts, setCounts] = useState(defaults.type === "ADJUSTMENT" ? "0" : "");
+  const lowering = Number(amount) < 0;
   const isTransfer = type === "TRANSFER";
   // A transfer is saved as two linked rows, so it is only offered when adding.
   const types = defaults.id || accounts.length < 2 ? TYPES : [...TYPES, "TRANSFER" as const];
@@ -239,10 +242,32 @@ export function TransactionForm({
       ) : (
         <Field
           label={type === "DIVIDEND" ? "Dividend amount (gross)" : type === "ADJUSTMENT" ? "Cash adjustment (+ or −)" : "Amount"}
-          hint={type === "ADJUSTMENT" ? "Corrects cash without counting as a deposit, e.g. past gains or fees. Use a minus sign to reduce cash." : undefined}
+          hint={type === "ADJUSTMENT" ? "Changes the broker’s cash. Use a minus sign to reduce it." : undefined}
         >
           <Input name="amount" type="number" step="any" min={type === "ADJUSTMENT" ? undefined : "0"} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required />
         </Field>
+      )}
+
+      {type === "ADJUSTMENT" && (
+        <fieldset className="space-y-2">
+          <legend className="mb-1.5 text-xs font-medium text-muted">Why is the cash changing?</legend>
+          {[
+            {
+              value: "1",
+              title: lowering ? "Money I took out, or a deposit that shouldn’t be there" : "Money I put in, or a withdrawal that shouldn’t be there",
+              body: `Net deposits go ${lowering ? "down" : "up"}. Saved as a ${lowering ? "withdrawal" : "deposit"}.`,
+            },
+            { value: "0", title: "Something else: fees, gains or a small difference", body: "Net deposits stay the same, so this counts towards your return." },
+          ].map((o) => (
+            <label key={o.value} className="flex cursor-pointer items-start gap-3 rounded-xl border border-line px-3 py-3 text-sm">
+              <input type="radio" name="counts" value={o.value} checked={counts === o.value} onChange={() => setCounts(o.value)} required className="mt-0.5 size-4 accent-[var(--color-brand)]" />
+              <span>
+                <span className="font-medium">{o.title}</span>
+                <span className="mt-0.5 block text-muted">{o.body}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
       )}
 
       {!isTransfer && type !== "DEPOSIT" && type !== "WITHDRAWAL" && type !== "FEE" && type !== "ADJUSTMENT" && (

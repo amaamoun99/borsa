@@ -183,6 +183,8 @@ const txSchema = z
     /** "1" = a holding owned before tracking started (BUY only, new transactions only). */
     existing: z.literal("1").optional(),
     currentPrice: num,
+    /** ADJUSTMENT only: "1" = the money counts in net deposits, so save it as a deposit/withdrawal. */
+    counts: z.enum(["0", "1"]).optional(),
   })
   .superRefine((v, ctx) => {
     const trade = v.type === "BUY" || v.type === "SELL";
@@ -200,13 +202,14 @@ function toTxData(v: z.infer<typeof txSchema>) {
   const trade = v.type === "BUY" || v.type === "SELL";
   const quantity = trade ? (v.quantity && v.quantity > 0 ? v.quantity : v.amount! / v.price!) : null;
   const amount = trade ? quantity! * v.price! : v.amount!;
+  const cashMove = v.type === "ADJUSTMENT" && v.counts === "1";
   return {
     accountId: v.accountId,
-    type: v.type,
+    type: cashMove ? (amount < 0 ? ("WITHDRAWAL" as const) : ("DEPOSIT" as const)) : v.type,
     assetId: trade || v.type === "DIVIDEND" ? v.assetId! : null,
     quantity,
     price: trade ? v.price! : null,
-    amount,
+    amount: cashMove ? Math.abs(amount) : amount,
     fees: v.fees ?? 0,
     date: new Date(`${v.date}T12:00:00Z`),
     note: v.note || null,
