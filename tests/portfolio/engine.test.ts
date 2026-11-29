@@ -73,6 +73,18 @@ describe("summary", () => {
   });
 });
 
+describe("summary as-of date", () => {
+  it("counts everything dated today, even when stored later than the current time", () => {
+    const txs = [
+      tx({ type: "DEPOSIT", amount: 500, date: new Date("2026-03-01T12:00:00Z") }),
+      tx({ type: "DEPOSIT", amount: 900, date: new Date("2026-03-02T12:00:00Z") }),
+    ];
+    const s = summarize(txs, new PriceBook([], txs), new Date("2026-03-01T08:00:00Z"));
+    expect(s.cash).toBe(500);
+    expect(s.netDeposits).toBe(500);
+  });
+});
+
 describe("xirr", () => {
   it("matches a known one-year return", () => {
     const r = xirr([

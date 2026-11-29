@@ -150,7 +150,10 @@ export interface Summary {
 }
 
 export function summarize(txs: TxInput[], book: PriceBook, asOf: Date = new Date()): Summary {
-  const inScope = txs.filter((t) => t.date.getTime() <= asOf.getTime());
+  // Compare calendar days: dated entries are stored at 12:00 UTC, so a time comparison would
+  // hide today's transactions until noon.
+  const lastDay = startOfDay(asOf).getTime();
+  const inScope = txs.filter((t) => startOfDay(t.date).getTime() <= lastDay);
   const positions = computePositions(inScope);
   let netDeposits = 0;
   let totalDeposits = 0;
