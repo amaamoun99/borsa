@@ -7,6 +7,7 @@ import { Card, CardTitle, LinkButton, M, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { fmtMoney, fmtPct, toneClass } from "@/lib/format";
+import { PHYSICAL_GOLD_BROKER } from "@/lib/portfolio/gold";
 import { loadPortfolio, mergedHoldings } from "@/lib/portfolio/load";
 
 export const dynamic = "force-dynamic";
@@ -18,6 +19,7 @@ export default async function AccountDetail({ params }: { params: Promise<{ id: 
   const account = p.accounts.find((a) => a.id === id);
   if (!account) notFound();
   const s = p.summary;
+  const physical = account.broker.name === PHYSICAL_GOLD_BROKER;
   const cur = account.currency;
   const holdings = mergedHoldings(p).filter((h) => h.quantity > 0);
 
@@ -26,7 +28,7 @@ export default async function AccountDetail({ params }: { params: Promise<{ id: 
       <PageHeader
         title={account.nickname}
         subtitle={`${account.broker.name} · ${p.txs.length} transactions`}
-        action={<LinkButton href={`/transactions/new?account=${id}`}>Add transaction</LinkButton>}
+        action={physical ? <LinkButton href="/gold">Add or sell gold</LinkButton> : <LinkButton href={`/transactions/new?account=${id}`}>Add transaction</LinkButton>}
       />
       <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi label="Current value" highlight value={<M>{fmtMoney(s.marketValue, cur)}</M>} />
@@ -79,14 +81,16 @@ export default async function AccountDetail({ params }: { params: Promise<{ id: 
         </Card>
       )}
 
+      {!physical && (
       <Card className="mt-4">
         <CardTitle>Account settings</CardTitle>
         <AccountEditForm
           account={{ id: account.id, nickname: account.nickname, brokerId: account.brokerId, currency: account.currency }}
-          brokers={(await db.broker.findMany({ orderBy: { name: "asc" } })).map((b) => ({ id: b.id, name: b.name }))}
+          brokers={(await db.broker.findMany({ where: { name: { not: PHYSICAL_GOLD_BROKER } }, orderBy: { name: "asc" } })).map((b) => ({ id: b.id, name: b.name }))}
           txCount={p.txs.length}
         />
       </Card>
+      )}
     </>
   );
 }

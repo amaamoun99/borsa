@@ -5,6 +5,7 @@ import { OnboardingWizard } from "@/components/onboarding/wizard";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { loadUserAssets } from "@/lib/portfolio/assets";
+import { PHYSICAL_GOLD_BROKER } from "@/lib/portfolio/gold";
 import { loadTemplates } from "@/lib/portfolio/templates";
 import { redirect } from "next/navigation";
 
@@ -13,7 +14,7 @@ export const dynamic = "force-dynamic";
 export default async function OnboardingPage() {
   const user = await requireUser();
   const [brokers, assets, templates, accountCount] = await Promise.all([
-    db.broker.findMany({ orderBy: { name: "asc" } }),
+    db.broker.findMany({ where: { name: { not: PHYSICAL_GOLD_BROKER } }, orderBy: { name: "asc" } }),
     loadUserAssets(user.id),
     loadTemplates(user.id),
     db.brokerAccount.count({ where: { userId: user.id } }),

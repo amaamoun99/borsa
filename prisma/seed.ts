@@ -9,6 +9,7 @@ const BROKERS = [
   { name: "Telda", country: "EG", color: "#0F172A" },
   { name: "EFG Hermes One", country: "EG", color: "#1D4ED8" },
   { name: "Other", country: "EG", color: "#64748B" },
+  { name: "Physical gold", country: "EG", color: "#B45309" },
 ];
 
 const ASSETS: { symbol: string; name: string; type: AssetType; riskLevel?: RiskLevel }[] = [
@@ -40,6 +41,8 @@ const ASSETS: { symbol: string; name: string; type: AssetType; riskLevel?: RiskL
   { symbol: "SUKUK", name: "Sukuk / corporate bonds (generic)", type: "FIXED_INCOME", riskLevel: "MEDIUM" },
   { symbol: "MM-FUND", name: "Money Market Fund (generic)", type: "CASH_LIKE" },
   { symbol: "GOLD-24K", name: "Gold 24K (per gram)", type: "GOLD" },
+  { symbol: "GOLD-21K", name: "Gold 21K (per gram)", type: "GOLD" },
+  { symbol: "GOLD-18K", name: "Gold 18K (per gram)", type: "GOLD" },
   { symbol: "GOLD-FUND", name: "Gold Fund (generic)", type: "GOLD" },
 ];
 

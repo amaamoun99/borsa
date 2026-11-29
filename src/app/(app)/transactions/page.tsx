@@ -95,7 +95,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
                     <td className="px-3 py-3 text-right tabular-nums">{t.quantity ? `${fmtNum(Number(t.quantity))}${t.price ? ` × ${fmtNum(Number(t.price))}` : ""}` : "—"}</td>
                     <td className="px-3 py-3 text-right tabular-nums text-muted">{t.feesN ? <M>{fmtNum(t.feesN, 2)}</M> : "—"}</td>
                     <td className={cn("px-3 py-3 text-right font-semibold tabular-nums", t.cash >= 0 ? "text-up" : "text-ink")}>
-                      {t.transferId ? "—" : <M>{fmtMoney(t.cash, t.account.currency, { sign: true })}</M>}
+                      {t.type.startsWith("TRANSFER") ? "—" : <M>{fmtMoney(t.cash, t.account.currency, { sign: true })}</M>}
                     </td>
                     <td className="px-5 py-2 text-right">
                       <Link href={`/transactions/${t.id}`} className="inline-flex min-h-9 items-center rounded-lg px-3 text-xs font-medium text-brand hover:bg-brand-soft">
@@ -121,7 +121,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
                       {t.quantity ? ` · ${fmtNum(Number(t.quantity))}${t.price ? ` × ${fmtNum(Number(t.price))}` : ""}` : ""}
                     </p>
                   </div>
-                  {!t.transferId && (
+                  {!t.type.startsWith("TRANSFER") && (
                     <M className={cn("shrink-0 text-sm font-semibold", t.cash >= 0 ? "text-up" : "text-ink")}>{fmtMoney(t.cash, t.account.currency, { sign: true })}</M>
                   )}
                 </Link>

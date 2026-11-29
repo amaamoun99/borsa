@@ -8,6 +8,7 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { resolveTransfers } from "@/lib/portfolio/engine";
+import { PHYSICAL_GOLD_BROKER } from "@/lib/portfolio/gold";
 import { checkLedgerChange, toTxInput } from "@/lib/portfolio/ledger-check";
 import { DEFAULT_RISK } from "@/lib/portfolio/risk";
 
@@ -217,7 +218,8 @@ function toTxData(v: z.infer<typeof txSchema>) {
 }
 
 async function ownsAccount(userId: string, accountId: string) {
-  return !!(await db.brokerAccount.findFirst({ where: { id: accountId, userId } }));
+  // Physical gold is only changed from the Gold page, which keeps its cash at zero.
+  return !!(await db.brokerAccount.findFirst({ where: { id: accountId, userId, broker: { name: { not: PHYSICAL_GOLD_BROKER } } } }));
 }
 
 const transferSchema = z.object({
@@ -235,7 +237,7 @@ async function saveTransfer(userId: string, form: FormData): Promise<FormState> 
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const { accountId, toAccountId, assetId, quantity, note } = parsed.data;
   if (accountId === toAccountId) return { error: "Choose two different brokers" };
-  const accounts = await db.brokerAccount.findMany({ where: { userId, id: { in: [accountId, toAccountId] } } });
+  const accounts = await db.brokerAccount.findMany({ where: { userId, id: { in: [accountId, toAccountId] }, broker: { name: { not: PHYSICAL_GOLD_BROKER } } } });
   if (accounts.length !== 2) return { error: "Unknown account" };
   if (accounts[0].currency !== accounts[1].currency) return { error: "Both brokers must use the same currency" };
 
@@ -284,7 +286,7 @@ export async function saveTransaction(_: FormState, form: FormData): Promise<For
   if (id) {
     const existing = await db.transaction.findFirst({ where: { id, account: { userId: user.id } } });
     if (!existing) return { error: "Transaction not found" };
-    if (existing.transferId) return { error: "Transfers can't be edited. Delete it and add it again." };
+    if (existing.transferId) return { error: "Linked entries can't be edited. Delete it and add it again." };
     await db.transaction.update({ where: { id }, data });
   } else if (isExistingHolding) {
     // A holding bought before tracking started was paid for with money already counted in the
@@ -324,7 +326,7 @@ export async function deleteTransaction(_: FormState, form: FormData): Promise<F
   const existing = await db.transaction.findFirst({ where: { id, account: { userId: user.id } } });
   if (!existing) return { error: "Transaction not found" };
   // e.g. deleting a deposit that later buys or withdrawals depended on.
-  // Both legs of a transfer go together.
+  // Linked entries (transfer legs, physical gold pairs) go together.
   const where = existing.transferId ? { transferId: existing.transferId, account: { userId: user.id } } : { id };
   const removeIds = (await db.transaction.findMany({ where, select: { id: true } })).map((t) => t.id);
   const problem = await checkLedgerChange(user.id, { removeIds });
