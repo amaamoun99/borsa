@@ -46,6 +46,8 @@ export default async function Dashboard() {
   }
 
   const s = p.summary;
+  // What sales and open positions don't explain: results from before tracking (adjustments), dividends and fees.
+  const other = s.totalReturn - s.realized - s.unrealized;
   const brokers = perAccount(p);
   const holdings = mergedHoldings(p);
   const allocation = plan ? allocationFor(p, plan) : null;
@@ -84,13 +86,29 @@ export default async function Dashboard() {
           label="Total return"
           tone={toneClass(s.totalReturn)}
           value={<M>{fmtMoney(s.totalReturn, cur, { sign: true })}</M>}
-          sub={<span className={toneClass(s.returnPct)}>{fmtPct(s.returnPct, { sign: true })} on net deposits</span>}
+          sub={
+            <>
+              <span className={toneClass(s.returnPct)}>{fmtPct(s.returnPct, { sign: true })} on net deposits</span>
+              <span className="mt-2 block space-y-0.5 border-t border-line pt-2">
+                {[
+                  { label: "From sales (realised)", value: s.realized },
+                  { label: "On what you hold (unrealised)", value: s.unrealized },
+                  ...(Math.abs(other) >= 0.01 ? [{ label: "Before tracking, dividends & fees", value: other }] : []),
+                ].map((r) => (
+                  <span key={r.label} className="flex justify-between gap-2">
+                    <span>{r.label}</span>
+                    <M>{fmtMoney(r.value, cur, { sign: true })}</M>
+                  </span>
+                ))}
+              </span>
+            </>
+          }
         />
         <Kpi
           label="Annualised return (XIRR)"
           tone={toneClass(s.xirr ?? 0)}
           value={fmtPct(s.xirr, { sign: true })}
-          sub={<>Realised <M>{fmtMoney(s.realized, cur, { sign: true })}</M> · Unrealised <M>{fmtMoney(s.unrealized, cur, { sign: true })}</M></>}
+          sub="Yearly rate that accounts for when you put money in"
         />
       </section>
 
