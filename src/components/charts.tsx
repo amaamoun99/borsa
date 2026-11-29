@@ -117,40 +117,65 @@ export function ValueChart({ data, currency = "EGP" }: { data: { date: string; v
 export type Slice = { name: string; value: number; color?: string };
 
 export function Donut({ data, currency = "EGP", centerLabel }: { data: Slice[]; currency?: string; centerLabel?: string }) {
+  // The hovered/tapped slice is shown in the donut's centre instead of a floating tooltip,
+  // which would sit on top of the centre label and overlap it.
+  const [active, setActive] = useState<number | null>(null);
   const total = data.reduce((a, b) => a + b.value, 0);
   const slices = data.filter((d) => d.value > 0).map((d, i) => ({ ...d, color: d.color ?? PALETTE[i % PALETTE.length] }));
   if (slices.length === 0) return <p className="py-10 text-center text-sm text-muted">Nothing to show yet.</p>;
+  const focus = active != null ? slices[active] : null;
   return (
     <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-center">
-      <div className="relative h-44 w-44 shrink-0">
+      <div className="relative h-44 w-44 shrink-0" onMouseLeave={() => setActive(null)}>
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>
-            <Pie data={slices} dataKey="value" nameKey="name" innerRadius="68%" outerRadius="100%" paddingAngle={1.5} stroke="none" isAnimationActive={false}>
-              {slices.map((s) => (
-                <Cell key={s.name} fill={s.color} />
+            <Pie
+              data={slices}
+              dataKey="value"
+              nameKey="name"
+              innerRadius="68%"
+              outerRadius="100%"
+              paddingAngle={1.5}
+              stroke="none"
+              isAnimationActive={false}
+              onMouseEnter={(_, i) => setActive(i)}
+              onClick={(_, i) => setActive((cur) => (cur === i ? null : i))}
+            >
+              {slices.map((s, i) => (
+                <Cell key={s.name} fill={s.color} fillOpacity={active == null || active === i ? 1 : 0.35} className="cursor-pointer outline-none" />
               ))}
             </Pie>
-            <Tooltip
-              content={({ active, payload }) =>
-                active && payload?.length ? (
-                  <TooltipBox rows={[{ label: String(payload[0].name), value: `${fmtMoney(Number(payload[0].value), currency)} · ${fmtPct(Number(payload[0].value) / total)}` }]} />
-                ) : null
-              }
-            />
           </PieChart>
         </ResponsiveContainer>
-        {centerLabel && (
-          <div className="pointer-events-none absolute inset-0 grid place-items-center text-center">
-            <div>
-              <p className="text-[11px] text-muted">{centerLabel}</p>
-              <p className="money text-sm font-semibold tabular-nums">{fmtMoney(total, currency, { compact: true })}</p>
-            </div>
+        <div className="pointer-events-none absolute inset-0 grid place-items-center text-center" aria-live="polite">
+          <div className="max-w-[64%]">
+            {focus ? (
+              <>
+                <p className="truncate text-[11px] text-muted" title={focus.name}>
+                  {focus.name}
+                </p>
+                <p className="money text-sm font-semibold tabular-nums">{fmtMoney(focus.value, currency, { compact: true })}</p>
+                <p className="text-[11px] font-medium tabular-nums" style={{ color: focus.color }}>
+                  {fmtPct(focus.value / total)}
+                </p>
+              </>
+            ) : (
+              <>
+                {centerLabel && <p className="text-[11px] text-muted">{centerLabel}</p>}
+                <p className="money text-sm font-semibold tabular-nums">{fmtMoney(total, currency, { compact: true })}</p>
+              </>
+            )}
           </div>
-        )}
+        </div>
       </div>
-      <ul className="w-full min-w-0 space-y-2">
-        {slices.map((s) => (
-          <li key={s.name} className="flex items-center gap-2 text-sm">
+      <ul className="w-full min-w-0 space-y-1">
+        {slices.map((s, i) => (
+          <li
+            key={s.name}
+            onMouseEnter={() => setActive(i)}
+            onMouseLeave={() => setActive(null)}
+            className={cn("flex items-center gap-2 rounded-lg px-1.5 py-1 text-sm transition-colors", active === i && "bg-surface")}
+          >
             <span className="size-2.5 shrink-0 rounded-full" style={{ background: s.color }} />
             <span className="min-w-0 flex-1 truncate text-ink">{s.name}</span>
             <span className="font-medium tabular-nums">{fmtPct(s.value / total)}</span>
