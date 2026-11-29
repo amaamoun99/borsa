@@ -1,10 +1,11 @@
 import { notFound } from "next/navigation";
-import { deleteAccount } from "@/app/actions/data";
 import { Donut, ValueChart } from "@/components/charts";
 import { HoldingsList } from "@/components/holdings-list";
+import { AccountEditForm } from "@/components/forms/account-edit-form";
 import { Kpi } from "@/components/kpi";
-import { Button, Card, CardTitle, LinkButton, M, PageHeader } from "@/components/ui";
+import { Card, CardTitle, LinkButton, M, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
+import { db } from "@/lib/db";
 import { fmtMoney, fmtPct, toneClass } from "@/lib/format";
 import { loadPortfolio, mergedHoldings } from "@/lib/portfolio/load";
 
@@ -78,12 +79,14 @@ export default async function AccountDetail({ params }: { params: Promise<{ id: 
         </Card>
       )}
 
-      <form action={deleteAccount} className="mt-8">
-        <input type="hidden" name="id" value={id} />
-        <Button variant="danger" type="submit">
-          Delete this account and its transactions
-        </Button>
-      </form>
+      <Card className="mt-4">
+        <CardTitle>Account settings</CardTitle>
+        <AccountEditForm
+          account={{ id: account.id, nickname: account.nickname, brokerId: account.brokerId, currency: account.currency }}
+          brokers={(await db.broker.findMany({ orderBy: { name: "asc" } })).map((b) => ({ id: b.id, name: b.name }))}
+          txCount={p.txs.length}
+        />
+      </Card>
     </>
   );
 }

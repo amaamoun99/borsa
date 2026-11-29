@@ -103,7 +103,10 @@ model UserAsset {
   id       String    @id @default(cuid())
   userId   String
   assetId  String
-  strategy Strategy?
+  strategy  Strategy?
+  /// Per-user overrides for shared (seeded) assets; null = use the asset's own value.
+  type      AssetType?
+  riskLevel RiskLevel?
   user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   asset    Asset     @relation(fields: [assetId], references: [id], onDelete: Cascade)
 

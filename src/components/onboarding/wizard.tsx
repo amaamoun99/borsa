@@ -114,6 +114,9 @@ export function OnboardingWizard({
 
   const finish = () => {
     setError(null);
+    const negative = d.brokers.find((b) => brokerTotals(b).cash < -0.005);
+    if (negative)
+      return setError(`${negative.nickname}: your holdings cost more than you deposited. Go back to “Money in & out” and enter the cash balance the app shows (or check the amounts).`);
     start(async () => {
       let res: { error?: string };
       try {

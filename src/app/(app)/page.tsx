@@ -3,6 +3,7 @@ import { BrokerBars, Donut, TargetActualBars, ValueChart, type Slice } from "@/c
 import { Kpi } from "@/components/kpi";
 import { Card, CardTitle, EmptyState, LinkButton, M, PageHeader } from "@/components/ui";
 import { DonutTabs } from "@/components/donut-tabs";
+import { CashWallet } from "@/components/cash-wallet";
 import { RiskCard } from "@/components/risk-card";
 import { StrategyCard } from "@/components/strategy-card";
 import { STRATEGY_COLOR, STRATEGY_LABEL } from "@/lib/portfolio/strategy";
@@ -149,9 +150,13 @@ export default async function Dashboard() {
         </Card>
       </section>
 
-      <section className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-3">
-      <RiskCard profile={user.riskProfile} overall={mix.overall} shares={{ LOW: mix.share("LOW"), MEDIUM: mix.share("MEDIUM"), HIGH: mix.share("HIGH") }} />
-      <StrategyCard groups={strat.groups} stocksValue={strat.stocksValue} portfolioValue={s.marketValue} currency={cur} />
+      <section className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
+        <CashWallet rows={brokers} />
+        <RiskCard profile={user.riskProfile} overall={mix.overall} shares={{ LOW: mix.share("LOW"), MEDIUM: mix.share("MEDIUM"), HIGH: mix.share("HIGH") }} />
+        <StrategyCard groups={strat.groups} stocksValue={strat.stocksValue} portfolioValue={s.marketValue} currency={cur} />
+      </section>
+
+      <section className="mt-4">
       <Card>
         <CardTitle action={<Link href="/holdings" className="text-xs font-medium text-brand hover:underline">All holdings</Link>}>Top holdings</CardTitle>
         <ul className="divide-y divide-line">

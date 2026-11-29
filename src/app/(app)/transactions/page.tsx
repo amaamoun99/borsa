@@ -73,7 +73,8 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
                   <th className="px-3 py-3 font-medium">Asset</th>
                   <th className="px-3 py-3 text-right font-medium">Qty × Price</th>
                   <th className="px-3 py-3 text-right font-medium">Fees</th>
-                  <th className="px-5 py-3 text-right font-medium">Cash effect</th>
+                  <th className="px-3 py-3 text-right font-medium">Cash effect</th>
+                  <th className="px-5 py-3"><span className="sr-only">Edit</span></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -91,8 +92,13 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
                     <td className="px-3 py-3 font-medium">{t.asset?.symbol ?? "—"}</td>
                     <td className="px-3 py-3 text-right tabular-nums">{t.quantity ? `${fmtNum(Number(t.quantity))} × ${fmtNum(Number(t.price))}` : "—"}</td>
                     <td className="px-3 py-3 text-right tabular-nums text-muted">{t.feesN ? <M>{fmtNum(t.feesN, 2)}</M> : "—"}</td>
-                    <td className={cn("px-5 py-3 text-right font-semibold tabular-nums", t.cash >= 0 ? "text-up" : "text-ink")}>
+                    <td className={cn("px-3 py-3 text-right font-semibold tabular-nums", t.cash >= 0 ? "text-up" : "text-ink")}>
                       <M>{fmtMoney(t.cash, t.account.currency, { sign: true })}</M>
+                    </td>
+                    <td className="px-5 py-2 text-right">
+                      <Link href={`/transactions/${t.id}`} className="inline-flex min-h-9 items-center rounded-lg px-3 text-xs font-medium text-brand hover:bg-brand-soft">
+                        Edit
+                      </Link>
                     </td>
                   </tr>
                 ))}

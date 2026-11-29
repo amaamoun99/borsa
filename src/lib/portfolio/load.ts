@@ -28,11 +28,18 @@ export async function loadPortfolio(userId: string, opts: { accountId?: string }
   const [assetRows, priceRows, settingRows] = await Promise.all([
     db.asset.findMany({ where: { id: { in: assetIds } } }),
     db.price.findMany({ where: { assetId: { in: assetIds } } }),
-    db.userAsset.findMany({ where: { userId, strategy: { not: null } } }),
+    db.userAsset.findMany({ where: { userId } }),
   ]);
   /** Fundamental / technical marking per asset, for this user. */
-  const strategies = new Map<string, Strategy>(settingRows.map((s) => [s.assetId, s.strategy!]));
-  const assets = new Map<string, AssetInfo>(assetRows.map((a) => [a.id, { id: a.id, symbol: a.symbol, name: a.name, type: a.type, riskLevel: a.riskLevel }]));
+  const strategies = new Map<string, Strategy>(settingRows.filter((s) => s.strategy).map((s) => [s.assetId, s.strategy!]));
+  // The user's own type/risk overrides win over the shared asset's defaults.
+  const overrides = new Map(settingRows.map((s) => [s.assetId, s]));
+  const assets = new Map<string, AssetInfo>(
+    assetRows.map((a) => {
+      const o = overrides.get(a.id);
+      return [a.id, { id: a.id, symbol: a.symbol, name: a.name, type: o?.type ?? a.type, riskLevel: o?.riskLevel ?? a.riskLevel }];
+    }),
+  );
   const book = new PriceBook(
     priceRows.map((p) => ({ assetId: p.assetId, date: p.date, price: Number(p.price) })),
     txs,
@@ -61,6 +68,7 @@ export function perAccount(p: Portfolio) {
       totalReturn: s.totalReturn,
       returnPct: s.returnPct,
       cash: s.cash,
+      currency: acc.currency,
     };
   });
 }

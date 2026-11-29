@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Card, CardTitle, LinkButton, M, PageHeader } from "@/components/ui";
+import { CashWallet } from "@/components/cash-wallet";
 import { AccountForm } from "@/components/forms/account-form";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -60,10 +61,13 @@ export default async function AccountsPage() {
             </Link>
           ))}
         </div>
+        <div className="space-y-4">
+        {rows.length > 0 && <CashWallet rows={rows} />}
         <Card className="h-fit">
           <CardTitle>Add broker account</CardTitle>
           <AccountForm brokers={brokers.map((b) => ({ id: b.id, name: b.name }))} />
         </Card>
+        </div>
       </div>
     </>
   );

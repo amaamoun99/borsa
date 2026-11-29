@@ -3,8 +3,9 @@ import type { PricePoint, Position, TxInput } from "./types";
 const EPS = 1e-9;
 
 export function sortTx(txs: TxInput[]): TxInput[] {
-  // Stable order: by date, deposits first on the same day so buys never see negative cash.
-  const rank: Record<string, number> = { DEPOSIT: 0, ADJUSTMENT: 1, SELL: 2, DIVIDEND: 3, BUY: 4, FEE: 5, WITHDRAWAL: 6 };
+  // Stable order: by date; on the same day money comes in first, then buys before sells
+  // (so a same-day buy-then-sell day trade replays correctly), then money going out.
+  const rank: Record<string, number> = { DEPOSIT: 0, ADJUSTMENT: 1, DIVIDEND: 2, BUY: 3, SELL: 4, FEE: 5, WITHDRAWAL: 6 };
   return [...txs].sort((a, b) => a.date.getTime() - b.date.getTime() || rank[a.type] - rank[b.type]);
 }
 
@@ -277,3 +278,65 @@ export function buildHistory(txs: TxInput[], book: PriceBook, end: Date = new Da
 }
 
 export const round2 = (n: number) => Math.round(n * 100) / 100;
+
+export type LedgerProblem =
+  | { kind: "cash"; accountId: string; day: string; balance: number }
+  | { kind: "position"; accountId: string; assetId: string; day: string; quantity: number };
+
+const dayKey = (d: Date) => startOfDay(d).toISOString().slice(0, 10);
+
+/**
+ * Checks that every broker account stays solvent: at the end of each day its cash is not
+ * negative and no position is short. Checking per day (not per transaction) lets a same-day
+ * buy-then-sell or sell-to-fund-a-buy pass regardless of entry order. Returns the first problem.
+ */
+export function validateLedger(txs: TxInput[]): LedgerProblem | null {
+  const byAccount = new Map<string, TxInput[]>();
+  for (const t of txs) byAccount.set(t.accountId, [...(byAccount.get(t.accountId) ?? []), t]);
+  let first: LedgerProblem | null = null;
+  const consider = (p: LedgerProblem) => {
+    if (!first || p.day < first.day) first = p;
+  };
+  for (const [accountId, list] of byAccount) {
+    const sorted = sortTx(list);
+    let cash = 0;
+    const qty = new Map<string, number>();
+    for (let i = 0; i < sorted.length; ) {
+      const day = dayKey(sorted[i].date);
+      while (i < sorted.length && dayKey(sorted[i].date) === day) {
+        const t = sorted[i++];
+        cash += cashEffect(t);
+        if (t.assetId && (t.type === "BUY" || t.type === "SELL")) {
+          const q = t.quantity ?? 0;
+          qty.set(t.assetId, (qty.get(t.assetId) ?? 0) + (t.type === "BUY" ? q : -q));
+        }
+      }
+      if (cash < -0.005) {
+        consider({ kind: "cash", accountId, day, balance: cash });
+        break;
+      }
+      const short = [...qty].find(([, q]) => q < -1e-6);
+      if (short) {
+        consider({ kind: "position", accountId, assetId: short[0], day, quantity: short[1] });
+        break;
+      }
+    }
+  }
+  return first;
+}
+
+/** Cash per account and shares per account+asset as of a date (inclusive), for form hints. */
+export function balancesAsOf(txs: TxInput[], asOf: Date) {
+  const cutoff = startOfDay(asOf).getTime();
+  const cash = new Map<string, number>();
+  const qty = new Map<string, number>();
+  for (const t of txs) {
+    if (startOfDay(t.date).getTime() > cutoff) continue;
+    cash.set(t.accountId, (cash.get(t.accountId) ?? 0) + cashEffect(t));
+    if (t.assetId && (t.type === "BUY" || t.type === "SELL")) {
+      const k = `${t.accountId}::${t.assetId}`;
+      qty.set(k, (qty.get(k) ?? 0) + (t.type === "BUY" ? (t.quantity ?? 0) : -(t.quantity ?? 0)));
+    }
+  }
+  return { cash, qty };
+}

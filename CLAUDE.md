@@ -31,6 +31,8 @@ npx tsx prisma/demo.ts <email>     # replaces that user's brokers with fake demo
 
 **Allocation (`allocation.ts`).** A user's active `AllocationPlan` has buckets with target percents. `bucketFor` assigns each valued item with this precedence: explicit asset assignment (`BucketAssignment`) → stock strategy (FUNDAMENTAL/TECHNICAL, stored per user in `UserAsset`) → asset type. Broker cash is treated as `CASH_LIKE`. Also provides drift, `splitDeposit`, `rebalanceDeltas`, and `SYSTEM_TEMPLATES` (seeded into `AllocationTemplate` with `isSystem`).
 
+**Ledger validation.** `validateLedger` (`engine.ts`) requires every broker account to end each day with cash ≥ 0 and no short positions (checked per day, so same-day buy/sell in either entry order passes; same-day replay order is inflows → BUY → SELL → outflows). `checkLedgerChange` (`ledger-check.ts`) runs it on add/edit/delete of a transaction and only blocks changes that create or worsen a problem, so legacy out-of-balance data stays editable. The transaction form shows live cash/share hints from `loadBalances`.
+
 **Mutations** are server actions in `src/app/actions/` (`auth.ts`, `data.ts`, `onboarding.ts`): zod-validate `FormData`, call `requireUser()`, scope every query by `userId` (e.g. `deleteMany({ where: { id, userId } })`), then `revalidatePath("/", "layout")`. Forms use the `FormState` (`{ error?, ok? }`) return shape with `useActionState`.
 
 **Onboarding** (`/onboarding`, `onboarding.ts`) turns the wizard's inputs (brokers, deposits/withdrawals, cash, current holdings) into ordinary opening transactions, adding an `ADJUSTMENT` to reconcile cash to the real broker balance.
@@ -39,6 +41,7 @@ npx tsx prisma/demo.ts <email>     # replaces that user's brokers with fake demo
 
 **Data model notes (`prisma/schema.prisma`).**
 - `Asset.ownerId` null = shared reference asset (seeded); non-null = user-created custom asset. Uniqueness is `(symbol, exchange, ownerId)`. Only custom assets have editable risk level.
+- `UserAsset` holds per-user settings for any asset: `strategy`, plus `type`/`riskLevel` overrides for shared assets (null = use the asset's own value). `loadPortfolio` and `loadUserAssets` (`assets.ts`) apply them, so always load assets through those, not `db.asset` directly. Custom assets are edited in place; shared ones only via overrides.
 - `Price` rows are not user-scoped: manual prices are shared across users.
 - Supabase RLS is enabled with no policies (migration `enable_rls`); the app connects as table owner. New tables need RLS enabled in their migration too.
 

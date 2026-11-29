@@ -1,9 +1,11 @@
 import { notFound } from "next/navigation";
-import { deleteTransaction } from "@/app/actions/data";
 import { TransactionForm } from "@/components/forms/transaction-form";
-import { Button, Card, PageHeader } from "@/components/ui";
+import { DeleteTransaction } from "@/components/forms/delete-transaction";
+import { Card, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { loadUserAssets } from "@/lib/portfolio/assets";
+import { loadBalances } from "@/lib/portfolio/ledger-check";
 
 export const dynamic = "force-dynamic";
 
@@ -14,9 +16,10 @@ export default async function EditTransaction({ params }: { params: Promise<{ id
   if (!tx) notFound();
   const [accounts, assets] = await Promise.all([
     db.brokerAccount.findMany({ where: { userId: user.id } }),
-    db.asset.findMany({ where: { OR: [{ ownerId: null }, { ownerId: user.id }] }, orderBy: [{ type: "asc" }, { symbol: "asc" }] }),
+    loadUserAssets(user.id),
   ]);
   const settings = await db.userAsset.findMany({ where: { userId: user.id, strategy: { not: null } } });
+  const balances = await loadBalances(user.id, tx.id);
   return (
     <div className="mx-auto max-w-2xl">
       <PageHeader title="Edit transaction" />
@@ -25,6 +28,7 @@ export default async function EditTransaction({ params }: { params: Promise<{ id
           accounts={accounts.map((a) => ({ id: a.id, nickname: a.nickname, currency: a.currency }))}
           assets={assets.map((a) => ({ id: a.id, symbol: a.symbol, name: a.name, type: a.type }))}
           strategies={Object.fromEntries(settings.map((x) => [x.assetId, x.strategy!]))}
+          balances={balances}
           defaults={{
             id: tx.id,
             accountId: tx.accountId,
@@ -39,12 +43,7 @@ export default async function EditTransaction({ params }: { params: Promise<{ id
           }}
         />
       </Card>
-      <form action={deleteTransaction} className="mt-4">
-        <input type="hidden" name="id" value={tx.id} />
-        <Button variant="danger" type="submit" className="w-full sm:w-auto">
-          Delete transaction
-        </Button>
-      </form>
+      <DeleteTransaction id={tx.id} />
     </div>
   );
 }

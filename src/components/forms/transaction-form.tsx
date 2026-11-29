@@ -1,10 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useMemo, useState } from "react";
 import { saveTransaction, type FormState } from "@/app/actions/data";
 import { StrategyToggle } from "@/components/strategy-select";
 import { Button, Field, Input, Select } from "@/components/ui";
-import { ASSET_TYPE_LABEL, cn, fmtNum, TX_TYPE_LABEL } from "@/lib/format";
+import { ASSET_TYPE_LABEL, cn, fmtMoney, fmtNum, TX_TYPE_LABEL } from "@/lib/format";
 import { STRATEGY_HINT } from "@/lib/portfolio/strategy";
 import type { Strategy } from "@/lib/portfolio/types";
 
@@ -31,6 +32,7 @@ export function TransactionForm({
   defaults = {},
   saved,
   strategies = {},
+  balances = { cash: {}, qty: {} },
 }: {
   accounts: Account[];
   assets: Asset[];
@@ -38,6 +40,8 @@ export function TransactionForm({
   saved?: boolean;
   /** This user's current fundamental/technical marking per asset id. */
   strategies?: Record<string, Strategy>;
+  /** Current cash per account id and shares per "accountId::assetId" (excluding the edited row). */
+  balances?: { cash: Record<string, number>; qty: Record<string, number> };
 }) {
   const [state, action, pending] = useActionState<FormState, FormData>(saveTransaction, undefined);
   const [type, setType] = useState<string>(defaults.type ?? "DEPOSIT");
@@ -48,6 +52,13 @@ export function TransactionForm({
   const [assetId, setAssetId] = useState(defaults.assetId ?? "");
   const [strategy, setStrategy] = useState<Strategy | null>(defaults.assetId ? (strategies[defaults.assetId] ?? null) : null);
   const [existing, setExisting] = useState(false);
+  const [accountId, setAccountId] = useState(defaults.accountId ?? accounts[0]?.id ?? "");
+  const [fees, setFees] = useState(defaults.fees?.toString() ?? "");
+  // Every field is controlled so nothing is lost or silently changed when a save is rejected.
+  const [date, setDate] = useState(defaults.date ?? new Date().toISOString().slice(0, 10));
+  const [note, setNote] = useState(defaults.note ?? "");
+  const [currentPrice, setCurrentPrice] = useState("");
+  const account = accounts.find((a) => a.id === accountId);
   const selectedAsset = assets.find((a) => a.id === assetId);
   const isTrade = type === "BUY" || type === "SELL";
   const needsAsset = isTrade || type === "DIVIDEND";
@@ -60,10 +71,44 @@ export function TransactionForm({
   }, [qty, price]);
   const derivedQty = !qty && Number(amount) > 0 && Number(price) > 0 ? Number(amount) / Number(price) : null;
 
+  // Live balance hint: what this broker has now vs. what this transaction needs.
+  const cashNow = balances.cash[accountId] ?? 0;
+  const heldNow = balances.qty[`${accountId}::${assetId}`] ?? 0;
+  const tradeQty = Number(qty) > 0 ? Number(qty) : (derivedQty ?? 0);
+  const tradeValue = tradeQty * (Number(price) || 0);
+  const feeNum = Number(fees) || 0;
+  const hint: { text: string; short: boolean } | null = (() => {
+    if (!account) return null;
+    const cur = account.currency;
+    if (type === "WITHDRAWAL" || type === "FEE") {
+      const need = Number(amount) || 0;
+      return { text: `Cash in ${account.nickname} now: ${fmtMoney(cashNow, cur)}`, short: need > cashNow + 0.005 };
+    }
+    if (type === "BUY" && !existing) {
+      const need = tradeValue + feeNum;
+      return {
+        text: `Cash in ${account.nickname} now: ${fmtMoney(cashNow, cur)}${need > 0 ? ` · this buy costs ${fmtMoney(need, cur)}` : ""}`,
+        short: need > cashNow + 0.005,
+      };
+    }
+    if (type === "SELL" && selectedAsset) {
+      return { text: `You hold ${fmtNum(heldNow)} ${selectedAsset.symbol} in ${account.nickname}`, short: tradeQty > heldNow + 1e-6 };
+    }
+    return null;
+  })();
+
   const filteredAssets = assets.filter((a) => !assetQuery || `${a.symbol} ${a.name}`.toLowerCase().includes(assetQuery.toLowerCase()));
 
   return (
-    <form action={action} className="space-y-5">
+    <form
+      action={action}
+      className="space-y-5"
+      // React resets a form after its action runs, which snaps controlled <select>s (broker,
+      // asset) back to their first option while our state still holds the chosen one; a retry
+      // after a validation error could then save to the wrong broker. Cancelling the native
+      // reset keeps what the user entered (and the form still works before JS loads).
+      onReset={(e) => e.preventDefault()}
+    >
       {defaults.id && <input type="hidden" name="id" value={defaults.id} />}
       <input type="hidden" name="type" value={type} />
 
@@ -88,7 +133,7 @@ export function TransactionForm({
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field label="Broker account">
-          <Select name="accountId" defaultValue={defaults.accountId ?? accounts[0]?.id} required>
+          <Select name="accountId" value={accountId} onChange={(e) => setAccountId(e.target.value)} required>
             {accounts.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.nickname} ({a.currency})
@@ -97,12 +142,12 @@ export function TransactionForm({
           </Select>
         </Field>
         <Field label="Date">
-          <Input name="date" type="date" defaultValue={defaults.date ?? new Date().toISOString().slice(0, 10)} required />
+          <Input name="date" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
         </Field>
       </div>
 
       {needsAsset && (
-        <Field label="Asset" hint={<a href="/assets" className="text-brand hover:underline">Can’t find it? Add a custom asset</a>}>
+        <Field label="Asset" hint={<Link href="/assets" className="text-brand hover:underline">Can’t find it? Add a custom asset</Link>}>
           <Input placeholder="Search symbol or name…" value={assetQuery} onChange={(e) => setAssetQuery(e.target.value)} className="mb-2" />
           <Select
             name="assetId"
@@ -165,7 +210,7 @@ export function TransactionForm({
           </Field>
           {existing && type === "BUY" && (
             <Field label="Current price per unit (optional)" hint="Saved as today's price so the holding is valued correctly. Leave empty to value it at your average cost.">
-              <Input name="currentPrice" type="number" step="any" min="0" inputMode="decimal" />
+              <Input name="currentPrice" type="number" step="any" min="0" inputMode="decimal" value={currentPrice} onChange={(e) => setCurrentPrice(e.target.value)} />
             </Field>
           )}
         </>
@@ -180,17 +225,23 @@ export function TransactionForm({
 
       {type !== "DEPOSIT" && type !== "WITHDRAWAL" && type !== "FEE" && type !== "ADJUSTMENT" && (
         <Field label={type === "DIVIDEND" ? "Tax withheld" : "Fees & commission"}>
-          <Input name="fees" type="number" step="any" min="0" inputMode="decimal" defaultValue={defaults.fees ?? ""} placeholder="0" />
+          <Input name="fees" type="number" step="any" min="0" inputMode="decimal" value={fees} onChange={(e) => setFees(e.target.value)} placeholder="0" />
         </Field>
       )}
 
       <Field label="Note (optional)">
-        <Input name="note" defaultValue={defaults.note ?? ""} maxLength={300} />
+        <Input name="note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} />
       </Field>
 
       {total != null && isTrade && (
         <p className="rounded-xl bg-surface px-3 py-2 text-sm">
           Trade value: <span className="font-semibold tabular-nums">{fmtNum(total, 2)}</span>
+        </p>
+      )}
+      {hint && (
+        <p className={cn("rounded-xl px-3 py-2 text-sm", hint.short ? "bg-red-50 text-down" : "bg-surface text-muted")} role={hint.short ? "alert" : undefined}>
+          {hint.text}
+          {hint.short && (type === "SELL" ? " — that’s more than you hold." : " — not enough cash. Add a deposit first or lower the amount.")}
         </p>
       )}
       {saved && !state?.error && <p className="rounded-xl bg-brand-soft px-3 py-2 text-sm text-brand-dark">Saved. Add the next one.</p>}

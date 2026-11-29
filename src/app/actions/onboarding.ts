@@ -58,6 +58,14 @@ export async function completeOnboarding(input: OnboardingInput): Promise<{ erro
   const { riskProfile, brokers, templateId } = parsed.data;
   const today = new Date(new Date().toISOString().slice(0, 10) + "T00:00:00Z");
 
+  // Without a real cash balance, holdings can't cost more than the money put in.
+  for (const b of brokers) {
+    if (b.cash != null) continue; // an ADJUSTMENT reconciles to the stated (non-negative) cash
+    const cost = b.holdings.reduce((s, h) => s + h.quantity * h.avgCost, 0);
+    if (b.deposited - b.withdrawn - cost < -0.005)
+      return { error: `${b.nickname}: holdings cost more than the net deposits. Enter the cash balance shown in the app.` };
+  }
+
   try {
     await db.$transaction(
       async (tx) => {

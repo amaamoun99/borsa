@@ -4,6 +4,7 @@ import { Logo } from "@/components/logo";
 import { OnboardingWizard } from "@/components/onboarding/wizard";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { loadUserAssets } from "@/lib/portfolio/assets";
 import { loadTemplates } from "@/lib/portfolio/templates";
 import { redirect } from "next/navigation";
 
@@ -13,7 +14,7 @@ export default async function OnboardingPage() {
   const user = await requireUser();
   const [brokers, assets, templates, accountCount] = await Promise.all([
     db.broker.findMany({ orderBy: { name: "asc" } }),
-    db.asset.findMany({ where: { OR: [{ ownerId: null }, { ownerId: user.id }] }, orderBy: [{ type: "asc" }, { symbol: "asc" }] }),
+    loadUserAssets(user.id),
     loadTemplates(user.id),
     db.brokerAccount.count({ where: { userId: user.id } }),
   ]);

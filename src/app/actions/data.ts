@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { checkLedgerChange } from "@/lib/portfolio/ledger-check";
 import { DEFAULT_RISK } from "@/lib/portfolio/risk";
 
 export type FormState = { error?: string; ok?: string } | undefined;
@@ -39,6 +40,25 @@ export async function deleteAccount(form: FormData) {
   redirect("/accounts");
 }
 
+export async function updateAccount(_: FormState, form: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const parsed = z
+    .object({
+      id: z.string().min(1),
+      brokerId: z.string().min(1, "Choose a broker"),
+      nickname: z.string().trim().min(1, "Give it a name").max(60),
+      currency: z.enum(["EGP", "USD"]),
+    })
+    .safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const { id, ...data } = parsed.data;
+  if (!(await db.broker.findUnique({ where: { id: data.brokerId } }))) return { error: "Unknown broker" };
+  const res = await db.brokerAccount.updateMany({ where: { id, userId: user.id }, data });
+  if (res.count === 0) return { error: "Account not found" };
+  refresh();
+  return { ok: "Saved" };
+}
+
 /* ---------------- Assets ---------------- */
 
 export async function createAsset(_: FormState, form: FormData): Promise<FormState> {
@@ -63,11 +83,59 @@ export async function createAsset(_: FormState, form: FormData): Promise<FormSta
   return { ok: `${parsed.data.symbol} added` };
 }
 
-export async function setAssetRisk(form: FormData) {
+/**
+ * Edits an asset. The user's own assets change in place; shared (seeded) assets get per-user
+ * type/risk overrides instead, so other users are unaffected.
+ */
+export async function updateAsset(_: FormState, form: FormData): Promise<FormState> {
   const user = await requireUser();
-  const riskLevel = z.enum(RISK).parse(form.get("riskLevel"));
-  await db.asset.updateMany({ where: { id: String(form.get("id")), ownerId: user.id }, data: { riskLevel } });
+  const parsed = z
+    .object({
+      id: z.string().min(1),
+      symbol: z.string().trim().toUpperCase().max(20).optional(),
+      name: z.string().trim().max(120).optional(),
+      type: z.enum(ASSET_TYPES),
+      riskLevel: z.enum(RISK),
+      exchange: z.string().trim().toUpperCase().max(12).optional(),
+    })
+    .safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const v = parsed.data;
+  const asset = await db.asset.findFirst({ where: { id: v.id, OR: [{ ownerId: null }, { ownerId: user.id }] } });
+  if (!asset) return { error: "Asset not found" };
+
+  if (asset.ownerId === user.id) {
+    if (!v.symbol || !v.name) return { error: "Symbol and name are required" };
+    const exchange = v.exchange || "EGX";
+    const dupe = await db.asset.findFirst({
+      where: { id: { not: asset.id }, symbol: v.symbol, exchange, OR: [{ ownerId: null }, { ownerId: user.id }] },
+    });
+    if (dupe) return { error: `${v.symbol} already exists on ${exchange}` };
+    await db.asset.update({ where: { id: asset.id }, data: { symbol: v.symbol, name: v.name, type: v.type, riskLevel: v.riskLevel, exchange } });
+  } else {
+    // Store only what differs from the shared default.
+    const type = v.type === asset.type ? null : v.type;
+    const riskLevel = v.riskLevel === asset.riskLevel ? null : v.riskLevel;
+    await db.userAsset.upsert({
+      where: { userId_assetId: { userId: user.id, assetId: asset.id } },
+      update: { type, riskLevel },
+      create: { userId: user.id, assetId: asset.id, type, riskLevel },
+    });
+  }
   refresh();
+  return { ok: "Saved" };
+}
+
+export async function deleteAsset(_: FormState, form: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const id = String(form.get("id"));
+  const asset = await db.asset.findFirst({ where: { id, ownerId: user.id } });
+  if (!asset) return { error: "Only assets you added can be deleted" };
+  const used = await db.transaction.count({ where: { assetId: id } });
+  if (used > 0) return { error: `${asset.symbol} is used in ${used} transaction${used > 1 ? "s" : ""}. Delete or change those first.` };
+  await db.asset.delete({ where: { id } });
+  refresh();
+  redirect("/assets");
 }
 
 /** Sets (or clears, with an empty value) how this user plays a stock: fundamental or technical. */
@@ -154,11 +222,21 @@ export async function saveTransaction(_: FormState, form: FormData): Promise<For
   if (!(await ownsAccount(user.id, parsed.data.accountId))) return { error: "Unknown account" };
   const data = toTxData(parsed.data);
   const id = form.get("id") ? String(form.get("id")) : null;
+  const isExistingHolding = !id && !!parsed.data.existing && data.type === "BUY";
+
+  // Never let a broker's cash go negative or a position go short (checked per day).
+  const candidate = { id: id ?? "__new__", ...data, quantity: data.quantity, price: data.price };
+  const extra = isExistingHolding
+    ? [{ id: "__new_adj__", accountId: data.accountId, type: "ADJUSTMENT" as const, amount: data.amount + data.fees, fees: 0, date: data.date }]
+    : [];
+  const problem = await checkLedgerChange(user.id, { upsert: [candidate, ...extra] });
+  if (problem) return { error: problem };
+
   if (id) {
     const existing = await db.transaction.findFirst({ where: { id, account: { userId: user.id } } });
     if (!existing) return { error: "Transaction not found" };
     await db.transaction.update({ where: { id }, data });
-  } else if (parsed.data.existing && data.type === "BUY") {
+  } else if (isExistingHolding) {
     // A holding bought before tracking started was paid for with money already counted in the
     // opening deposits, and the opening ADJUSTMENT treated that money as lost. The offsetting
     // ADJUSTMENT puts it back, so cash and net deposits stay exactly as they were.
@@ -190,9 +268,15 @@ export async function saveTransaction(_: FormState, form: FormData): Promise<For
   redirect(form.get("again") === "1" ? "/transactions/new?saved=1" : "/transactions");
 }
 
-export async function deleteTransaction(form: FormData) {
+export async function deleteTransaction(_: FormState, form: FormData): Promise<FormState> {
   const user = await requireUser();
-  await db.transaction.deleteMany({ where: { id: String(form.get("id")), account: { userId: user.id } } });
+  const id = String(form.get("id"));
+  const existing = await db.transaction.findFirst({ where: { id, account: { userId: user.id } } });
+  if (!existing) return { error: "Transaction not found" };
+  // e.g. deleting a deposit that later buys or withdrawals depended on.
+  const problem = await checkLedgerChange(user.id, { removeId: id });
+  if (problem) return { error: `Can't delete this: ${problem.charAt(0).toLowerCase()}${problem.slice(1)}` };
+  await db.transaction.delete({ where: { id } });
   refresh();
   redirect("/transactions");
 }
