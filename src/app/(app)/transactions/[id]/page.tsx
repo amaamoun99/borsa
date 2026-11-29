@@ -6,7 +6,7 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { fmtDate, fmtNum } from "@/lib/format";
 import { loadUserAssets } from "@/lib/portfolio/assets";
-import { PHYSICAL_GOLD_BROKER } from "@/lib/portfolio/gold";
+import { OWN_BROKERS } from "@/lib/portfolio/savings";
 import { loadBalances } from "@/lib/portfolio/ledger-check";
 
 export const dynamic = "force-dynamic";
@@ -19,10 +19,10 @@ export default async function EditTransaction({ params }: { params: Promise<{ id
   if (tx.transferId && !tx.type.startsWith("TRANSFER")) {
     return (
       <div className="mx-auto max-w-2xl">
-        <PageHeader title="Physical gold" />
+        <PageHeader title="Savings entry" />
         <Card>
           <p className="text-sm">
-            This entry from {fmtDate(tx.date)} was recorded on the Gold page, together with its matching {tx.type === "BUY" || tx.type === "DEPOSIT" ? "deposit and purchase" : "sale and withdrawal"}.
+            This entry from {fmtDate(tx.date)} was recorded on the Gold or Currency page, together with its matching {tx.type === "BUY" || tx.type === "DEPOSIT" ? "deposit and purchase" : "sale and withdrawal"}.
           </p>
           <p className="mt-2 text-sm text-muted">To change it, delete it (both parts go) and add it again.</p>
         </Card>
@@ -51,7 +51,7 @@ export default async function EditTransaction({ params }: { params: Promise<{ id
     );
   }
   const [accounts, assets] = await Promise.all([
-    db.brokerAccount.findMany({ where: { userId: user.id, broker: { name: { not: PHYSICAL_GOLD_BROKER } } } }),
+    db.brokerAccount.findMany({ where: { userId: user.id, broker: { name: { notIn: OWN_BROKERS } } } }),
     loadUserAssets(user.id),
   ]);
   const settings = await db.userAsset.findMany({ where: { userId: user.id, strategy: { not: null } } });

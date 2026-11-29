@@ -10,6 +10,7 @@ const BROKERS = [
   { name: "EFG Hermes One", country: "EG", color: "#1D4ED8" },
   { name: "Other", country: "EG", color: "#64748B" },
   { name: "Physical gold", country: "EG", color: "#B45309" },
+  { name: "Currency savings", country: "EG", color: "#0D9488" },
 ];
 
 const ASSETS: { symbol: string; name: string; type: AssetType; riskLevel?: RiskLevel }[] = [

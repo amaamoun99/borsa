@@ -139,7 +139,7 @@ export const SYSTEM_TEMPLATES: SystemTemplate[] = [
     riskLevel: "LOW",
     buckets: [
       { name: "Stocks", targetPercent: 20, color: "#16A34A", assetTypes: ["STOCK"] },
-      { name: "Funds & gold", targetPercent: 30, color: "#0EA5E9", assetTypes: ["FUND", "GOLD"] },
+      { name: "Funds & gold", targetPercent: 30, color: "#0EA5E9", assetTypes: ["FUND", "GOLD", "CURRENCY"] },
       { name: "Fixed income & money market", targetPercent: 50, color: "#6366F1", assetTypes: ["FIXED_INCOME", "CASH_LIKE"] },
     ],
   },
@@ -149,7 +149,7 @@ export const SYSTEM_TEMPLATES: SystemTemplate[] = [
     riskLevel: "LOW",
     buckets: [
       { name: "Stocks", targetPercent: 10, color: "#16A34A", assetTypes: ["STOCK"] },
-      { name: "Funds & gold", targetPercent: 20, color: "#0EA5E9", assetTypes: ["FUND", "GOLD"] },
+      { name: "Funds & gold", targetPercent: 20, color: "#0EA5E9", assetTypes: ["FUND", "GOLD", "CURRENCY"] },
       { name: "Fixed income", targetPercent: 70, color: "#6366F1", assetTypes: ["FIXED_INCOME", "CASH_LIKE"] },
     ],
   },
@@ -159,7 +159,7 @@ export const SYSTEM_TEMPLATES: SystemTemplate[] = [
     riskLevel: "MEDIUM",
     buckets: [
       { name: "Equities", targetPercent: 60, color: "#16A34A", assetTypes: ["STOCK", "FUND"] },
-      { name: "Fixed income, money market & gold", targetPercent: 40, color: "#6366F1", assetTypes: ["FIXED_INCOME", "CASH_LIKE", "GOLD"] },
+      { name: "Fixed income, money market & gold", targetPercent: 40, color: "#6366F1", assetTypes: ["FIXED_INCOME", "CASH_LIKE", "GOLD", "CURRENCY"] },
     ],
   },
   {
@@ -170,7 +170,7 @@ export const SYSTEM_TEMPLATES: SystemTemplate[] = [
       { name: "Stocks", targetPercent: 40, color: "#16A34A", assetTypes: ["STOCK"] },
       { name: "Equity funds", targetPercent: 30, color: "#0EA5E9", assetTypes: ["FUND"] },
       { name: "Fixed income & money market", targetPercent: 20, color: "#6366F1", assetTypes: ["FIXED_INCOME", "CASH_LIKE"] },
-      { name: "Gold", targetPercent: 10, color: "#F59E0B", assetTypes: ["GOLD"] },
+      { name: "Gold & currency", targetPercent: 10, color: "#F59E0B", assetTypes: ["GOLD", "CURRENCY"] },
     ],
   },
   {
@@ -181,7 +181,7 @@ export const SYSTEM_TEMPLATES: SystemTemplate[] = [
       { name: "Stocks", targetPercent: 25, color: "#16A34A", assetTypes: ["STOCK"] },
       { name: "Funds", targetPercent: 25, color: "#0EA5E9", assetTypes: ["FUND"] },
       { name: "Fixed income & cash", targetPercent: 25, color: "#6366F1", assetTypes: ["FIXED_INCOME", "CASH_LIKE"] },
-      { name: "Gold", targetPercent: 25, color: "#F59E0B", assetTypes: ["GOLD"] },
+      { name: "Gold & currency", targetPercent: 25, color: "#F59E0B", assetTypes: ["GOLD", "CURRENCY"] },
     ],
   },
   {
@@ -191,7 +191,7 @@ export const SYSTEM_TEMPLATES: SystemTemplate[] = [
     buckets: [
       { name: "Stocks", targetPercent: 50, color: "#16A34A", assetTypes: ["STOCK"] },
       { name: "Equity funds", targetPercent: 30, color: "#0EA5E9", assetTypes: ["FUND"] },
-      { name: "Fixed income, money market & gold", targetPercent: 20, color: "#F59E0B", assetTypes: ["FIXED_INCOME", "CASH_LIKE", "GOLD"] },
+      { name: "Fixed income, money market & gold", targetPercent: 20, color: "#F59E0B", assetTypes: ["FIXED_INCOME", "CASH_LIKE", "GOLD", "CURRENCY"] },
     ],
   },
   {
@@ -201,7 +201,7 @@ export const SYSTEM_TEMPLATES: SystemTemplate[] = [
     buckets: [
       { name: "Fundamental stocks", targetPercent: 30, color: "#16A34A", assetTypes: ["STOCK"], strategies: ["FUNDAMENTAL"] },
       { name: "Technical trading", targetPercent: 20, color: "#F97316", assetTypes: [], strategies: ["TECHNICAL"] },
-      { name: "Funds & gold", targetPercent: 30, color: "#0EA5E9", assetTypes: ["FUND", "GOLD"] },
+      { name: "Funds & gold", targetPercent: 30, color: "#0EA5E9", assetTypes: ["FUND", "GOLD", "CURRENCY"] },
       { name: "Fixed income & cash", targetPercent: 20, color: "#6366F1", assetTypes: ["FIXED_INCOME", "CASH_LIKE"] },
     ],
   },
@@ -211,7 +211,7 @@ export const SYSTEM_TEMPLATES: SystemTemplate[] = [
     riskLevel: "HIGH",
     buckets: [
       { name: "Stocks", targetPercent: 80, color: "#16A34A", assetTypes: ["STOCK"] },
-      { name: "Funds & gold", targetPercent: 15, color: "#0EA5E9", assetTypes: ["FUND", "GOLD"] },
+      { name: "Funds & gold", targetPercent: 15, color: "#0EA5E9", assetTypes: ["FUND", "GOLD", "CURRENCY"] },
       { name: "Fixed income & cash", targetPercent: 5, color: "#6366F1", assetTypes: ["FIXED_INCOME", "CASH_LIKE"] },
     ],
   },

@@ -3,7 +3,7 @@ import { Card, EmptyState, LinkButton, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { loadUserAssets } from "@/lib/portfolio/assets";
-import { PHYSICAL_GOLD_BROKER } from "@/lib/portfolio/gold";
+import { OWN_BROKERS } from "@/lib/portfolio/savings";
 import { loadBalances } from "@/lib/portfolio/ledger-check";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +13,7 @@ export default async function NewTransaction({ searchParams }: { searchParams: P
   const startType = ["DEPOSIT", "WITHDRAWAL", "BUY", "SELL", "DIVIDEND", "FEE", "ADJUSTMENT"].includes(type ?? "") ? type : undefined;
   const user = await requireUser();
   const [accounts, assets] = await Promise.all([
-    db.brokerAccount.findMany({ where: { userId: user.id, broker: { name: { not: PHYSICAL_GOLD_BROKER } } }, orderBy: { createdAt: "asc" } }),
+    db.brokerAccount.findMany({ where: { userId: user.id, broker: { name: { notIn: OWN_BROKERS } } }, orderBy: { createdAt: "asc" } }),
     loadUserAssets(user.id),
   ]);
   const settings = await db.userAsset.findMany({ where: { userId: user.id, strategy: { not: null } } });

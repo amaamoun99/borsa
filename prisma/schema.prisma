@@ -18,6 +18,7 @@ enum AssetType {
   FIXED_INCOME
   GOLD
   CASH_LIKE
+  CURRENCY
 }
 
 /// How the user plays a stock: buy-and-hold on fundamentals, or short-term technical trading.

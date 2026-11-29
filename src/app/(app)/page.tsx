@@ -11,7 +11,7 @@ import { DEFAULT_RISK, RISK_COLOR, RISK_LABEL, riskMix } from "@/lib/portfolio/r
 import { requireUser } from "@/lib/auth";
 import { ASSET_TYPE_LABEL, fmtMoney, fmtNum, fmtPct, toneClass } from "@/lib/format";
 import { loadPortfolio, mergedHoldings, perAccount, strategyBreakdown } from "@/lib/portfolio/load";
-import { PHYSICAL_GOLD_BROKER } from "@/lib/portfolio/gold";
+import { isOwnBroker } from "@/lib/portfolio/savings";
 import { allocationFor, loadActivePlan } from "@/lib/portfolio/plan";
 
 export const dynamic = "force-dynamic";
@@ -152,7 +152,7 @@ export default async function Dashboard() {
       </section>
 
       <section className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
-        <CashWallet rows={brokers.filter((b) => b.broker !== PHYSICAL_GOLD_BROKER)} />
+        <CashWallet rows={brokers.filter((b) => !isOwnBroker(b.broker))} />
         <RiskCard profile={user.riskProfile} overall={mix.overall} shares={{ LOW: mix.share("LOW"), MEDIUM: mix.share("MEDIUM"), HIGH: mix.share("HIGH") }} />
         <StrategyCard groups={strat.groups} stocksValue={strat.stocksValue} portfolioValue={s.marketValue} currency={cur} />
       </section>

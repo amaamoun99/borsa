@@ -35,7 +35,7 @@ npx tsx prisma/demo.ts <email>     # replaces that user's brokers with fake demo
 
 **Cash corrections.** The Adjustment form asks whether the money counts in net deposits; if it does, `toTxData` saves it as a `DEPOSIT`/`WITHDRAWAL` instead (also when editing an old adjustment).
 
-**Physical gold** (`gold.ts`, `/gold`, `actions/gold.ts`) lives in an account under the pseudo-broker `PHYSICAL_GOLD_BROKER`. A purchase is a `DEPOSIT` + `BUY` (masna3ia in `fees`), a sale a `SELL` + `WITHDRAWAL`, each pair sharing a `transferId` so they delete together. Exclude that broker from broker pickers, the cash wallet and the generic transaction form. Gold at ordinary brokers is "virtual" gold.
+**Own savings** are physical gold (`/gold`) and foreign currency (`/currency`, asset type `CURRENCY`, priced as EGP per unit). Each lives in an account under a pseudo-broker (`OWN_BROKERS` in `savings.ts`); `src/lib/own-savings.ts` writes them, also from the setup guide. A purchase is a `DEPOSIT` + `BUY` (masna3ia in `fees`), a sale a `SELL` + `WITHDRAWAL`, each pair sharing a `transferId` so they delete together. Exclude `OWN_BROKERS` from broker pickers, the cash wallet and the generic transaction form. Gold at ordinary brokers is "virtual" gold.
 
 **Ledger validation.** `validateLedger` (`engine.ts`) requires every broker account to end each day with cash ≥ 0 and no short positions (checked per day, so same-day buy/sell in either entry order passes; same-day replay order is inflows → BUY → SELL → outflows). `checkLedgerChange` (`ledger-check.ts`) runs it on add/edit/delete of a transaction and only blocks changes that create or worsen a problem, so legacy out-of-balance data stays editable. The transaction form shows live cash/share hints from `loadBalances`.
 

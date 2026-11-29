@@ -8,6 +8,8 @@ import { Badge, Button, Card, Field, Input, Select } from "@/components/ui";
 import { ASSET_TYPE_LABEL, cn, fmtMoney, fmtNum } from "@/lib/format";
 import { DEFAULT_RISK, RISK_BADGE, RISK_LEVELS, RISK_PROFILE_COPY, RISK_SHORT } from "@/lib/portfolio/risk";
 import { StrategyToggle } from "@/components/strategy-select";
+import { GOLD_KARATS } from "@/lib/portfolio/gold";
+import { CURRENCIES, type OwnKind } from "@/lib/portfolio/savings";
 import type { AssetType, RiskLevel, Strategy } from "@/lib/portfolio/types";
 
 type Broker = { id: string; name: string; color: string };
@@ -15,9 +17,10 @@ type Asset = { id: string; symbol: string; name: string; type: AssetType; riskLe
 type NewAsset = { symbol: string; name: string; type: AssetType; riskLevel: RiskLevel };
 type HoldingDraft = { key: string; assetId: string; newAsset?: NewAsset; quantity: string; avgCost: string; currentPrice: string; strategy?: Strategy | null };
 type BrokerDraft = { brokerId: string; nickname: string; startDate: string; deposited: string; withdrawn: string; cash: string; holdings: HoldingDraft[] };
-type Draft = { step: number; risk: RiskLevel | null; brokers: BrokerDraft[]; templateId: string | null };
+type SavingDraft = { key: string; kind: OwnKind; symbol: string; quantity: string; price: string; making: string; today: string; date: string };
+type Draft = { step: number; risk: RiskLevel | null; brokers: BrokerDraft[]; templateId: string | null; savings?: SavingDraft[] };
 
-const STEPS = ["Risk", "Brokers", "Money in & out", "Holdings", "Split", "Review"];
+const STEPS = ["Risk", "Brokers", "Money in & out", "Holdings", "Gold & currency", "Split", "Review"];
 const DRAFT_KEY = "borsa:onboarding-draft";
 const n = (s: string) => (s.trim() === "" ? 0 : Number(s));
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -63,6 +66,14 @@ export function OnboardingWizard({
     } catch {}
   }, [d, loaded]);
 
+  // Drafts saved before this step existed have no savings list.
+  const savings = d.savings ?? [];
+  const setSavings = (next: SavingDraft[]) => setD((x) => ({ ...x, savings: next }));
+  const addSaving = (kind: OwnKind) =>
+    setSavings([...savings, { key: uid(), kind, symbol: kind === "gold" ? "GOLD-21K" : "USD", quantity: "", price: "", making: "", today: "", date: firstOfYear }]);
+  const savingCost = (s: SavingDraft) => n(s.quantity) * (n(s.price) + (s.kind === "gold" ? n(s.making) : 0));
+  const savingValue = (s: SavingDraft) => n(s.quantity) * (n(s.today) || n(s.price));
+
   const assetById = useMemo(() => new Map(assets.map((a) => [a.id, a])), [assets]);
   const brokerById = useMemo(() => new Map(brokers.map((b) => [b.id, b])), [brokers]);
   const setStep = (step: number) => {
@@ -104,6 +115,7 @@ export function OnboardingWizard({
           if (!h.assetId && !h.newAsset) return `Choose an asset for every holding in ${b.nickname}.`;
           if (!(n(h.quantity) > 0) || !(n(h.avgCost) > 0)) return `Fill quantity and average cost for every holding in ${b.nickname}.`;
         }
+    if (step === 4 && savings.some((s) => !(n(s.quantity) > 0) || !(n(s.price) > 0))) return "Fill the amount and the price bought for every line, or remove it.";
     return null;
   };
   const next = () => {
@@ -123,6 +135,15 @@ export function OnboardingWizard({
         res = await completeOnboarding({
         riskProfile: d.risk!,
         templateId: d.templateId,
+        savings: savings.map((s) => ({
+          kind: s.kind,
+          symbol: s.symbol,
+          quantity: n(s.quantity),
+          price: n(s.price),
+          makingPerUnit: s.kind === "gold" ? n(s.making) : undefined,
+          todayPrice: s.today.trim() === "" ? undefined : n(s.today),
+          date: s.date || firstOfYear,
+        })),
         brokers: d.brokers.map((b) => ({
           brokerId: b.brokerId,
           nickname: b.nickname,
@@ -154,13 +175,17 @@ export function OnboardingWizard({
     });
   };
 
-  const grand = d.brokers.reduce(
+  const brokerSum = d.brokers.reduce(
     (s, b) => {
       const t = brokerTotals(b);
       return { net: s.net + t.net, total: s.total + t.total, holdings: s.holdings + b.holdings.length };
     },
     { net: 0, total: 0, holdings: 0 },
   );
+  const grand = {
+    net: savings.reduce((a, s) => a + savingCost(s), brokerSum.net),
+    total: savings.reduce((a, s) => a + savingValue(s), brokerSum.total),
+  };
 
   return (
     <div>
@@ -334,8 +359,29 @@ export function OnboardingWizard({
         </section>
       )}
 
-      {/* Step 4 — split */}
+      {/* Step 4 — gold and currency kept yourself */}
       {d.step === 4 && (
+        <section>
+          <h1 className="text-2xl font-semibold tracking-tight">Do you keep gold or foreign currency?</h1>
+          <p className="mt-2 text-muted">Gold you hold physically, and dollars or other currency you’ve saved. Skip this if you have none. Gold funds at a broker belong under that broker’s holdings.</p>
+          <div className="mt-6 space-y-3">
+            {savings.map((s, i) => (
+              <SavingRow key={s.key} s={s} onChange={(patch) => setSavings(savings.map((x, k) => (k === i ? { ...x, ...patch } : x)))} onRemove={() => setSavings(savings.filter((_, k) => k !== i))} />
+            ))}
+          </div>
+          <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+            <Button type="button" variant="secondary" onClick={() => addSaving("gold")}>
+              + Physical gold
+            </Button>
+            <Button type="button" variant="secondary" onClick={() => addSaving("currency")}>
+              + Foreign currency
+            </Button>
+          </div>
+        </section>
+      )}
+
+      {/* Step 5 — split */}
+      {d.step === 5 && (
         <section>
           <h1 className="text-2xl font-semibold tracking-tight">How do you want to split your portfolio?</h1>
           <p className="mt-2 text-muted">
@@ -375,8 +421,8 @@ export function OnboardingWizard({
         </section>
       )}
 
-      {/* Step 5 — review */}
-      {d.step === 5 && (
+      {/* Step 6 — review */}
+      {d.step === 6 && (
         <section>
           <h1 className="text-2xl font-semibold tracking-tight">Looks right?</h1>
           <p className="mt-2 text-muted">This is what we’ll create. You can edit anything later.</p>
@@ -396,6 +442,21 @@ export function OnboardingWizard({
             </Card>
           </div>
           <div className="mt-4 space-y-3">
+            {savings.length > 0 && (
+              <Card>
+                <p className="font-semibold">Gold & currency</p>
+                <ul className="mt-3 divide-y divide-line text-sm">
+                  {savings.map((s) => (
+                    <li key={s.key} className="flex justify-between gap-2 py-1.5">
+                      <span>
+                        <span className="font-medium">{s.symbol.replace("GOLD-", "Gold ")}</span> <span className="text-muted">× {fmtNum(n(s.quantity))}</span>
+                      </span>
+                      <span className="tabular-nums">{fmtMoney(savingValue(s))}</span>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            )}
             {d.brokers.map((b) => {
               const t = brokerTotals(b);
               return (
@@ -446,7 +507,7 @@ export function OnboardingWizard({
         )}
         {d.step < STEPS.length - 1 ? (
           <Button type="button" onClick={next} className="sm:min-w-40">
-            {d.step === 4 && !d.templateId ? "Skip for now" : "Continue"}
+            {(d.step === 5 && !d.templateId) || (d.step === 4 && savings.length === 0) ? "Skip for now" : "Continue"}
           </Button>
         ) : (
           <Button type="button" onClick={finish} disabled={pending} className="sm:min-w-40">
@@ -455,6 +516,46 @@ export function OnboardingWizard({
         )}
       </div>
     </div>
+  );
+}
+
+function SavingRow({ s, onChange, onRemove }: { s: SavingDraft; onChange: (p: Partial<SavingDraft>) => void; onRemove: () => void }) {
+  const gold = s.kind === "gold";
+  const number = { type: "number", inputMode: "decimal", min: 0, step: "any" } as const;
+  return (
+    <Card>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <Field label={gold ? "Karat" : "Currency"}>
+          <Select value={s.symbol} onChange={(e) => onChange({ symbol: e.target.value })}>
+            {(gold ? GOLD_KARATS : CURRENCIES).map((o) => (
+              <option key={o.symbol} value={o.symbol}>
+                {gold ? o.name : `${o.symbol} — ${o.name}`}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label={gold ? "Grams" : "Amount"}>
+          <Input {...number} value={s.quantity} onChange={(e) => onChange({ quantity: e.target.value })} />
+        </Field>
+        <Field label={gold ? "Price per gram when bought" : "Rate when bought"}>
+          <Input {...number} value={s.price} onChange={(e) => onChange({ price: e.target.value })} />
+        </Field>
+        {gold && (
+          <Field label="Masna3ia per gram">
+            <Input {...number} value={s.making} onChange={(e) => onChange({ making: e.target.value })} placeholder="0" />
+          </Field>
+        )}
+        <Field label={gold ? "Price per gram today" : "Rate today"}>
+          <Input {...number} value={s.today} onChange={(e) => onChange({ today: e.target.value })} placeholder="optional" />
+        </Field>
+        <Field label="Bought around">
+          <Input type="date" value={s.date} max={new Date().toISOString().slice(0, 10)} onChange={(e) => onChange({ date: e.target.value })} />
+        </Field>
+      </div>
+      <button type="button" onClick={onRemove} className="mt-2 min-h-9 px-2 text-xs font-medium text-down hover:underline">
+        Remove
+      </button>
+    </Card>
   );
 }
 

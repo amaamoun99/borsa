@@ -5,14 +5,14 @@ import { AccountForm } from "@/components/forms/account-form";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { fmtMoney, fmtPct, toneClass } from "@/lib/format";
-import { PHYSICAL_GOLD_BROKER } from "@/lib/portfolio/gold";
+import { OWN_BROKERS, isOwnBroker } from "@/lib/portfolio/savings";
 import { loadPortfolio, perAccount } from "@/lib/portfolio/load";
 
 export const dynamic = "force-dynamic";
 
 export default async function AccountsPage() {
   const user = await requireUser();
-  const [p, brokers] = await Promise.all([loadPortfolio(user.id), db.broker.findMany({ where: { name: { not: PHYSICAL_GOLD_BROKER } }, orderBy: { name: "asc" } })]);
+  const [p, brokers] = await Promise.all([loadPortfolio(user.id), db.broker.findMany({ where: { name: { notIn: OWN_BROKERS } }, orderBy: { name: "asc" } })]);
   const rows = perAccount(p);
   return (
     <>
@@ -63,7 +63,7 @@ export default async function AccountsPage() {
           ))}
         </div>
         <div className="space-y-4">
-        {rows.length > 0 && <CashWallet rows={rows.filter((r) => r.broker !== PHYSICAL_GOLD_BROKER)} />}
+        {rows.length > 0 && <CashWallet rows={rows.filter((r) => !isOwnBroker(r.broker))} />}
         <Card className="h-fit">
           <CardTitle>Add broker account</CardTitle>
           <AccountForm brokers={brokers.map((b) => ({ id: b.id, name: b.name }))} />

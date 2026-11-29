@@ -7,6 +7,7 @@ export const DEFAULT_RISK: Record<AssetType, RiskLevel> = {
   FIXED_INCOME: "LOW",
   GOLD: "MEDIUM",
   CASH_LIKE: "LOW",
+  CURRENCY: "MEDIUM",
 };
 
 export const RISK_LEVELS: RiskLevel[] = ["LOW", "MEDIUM", "HIGH"];

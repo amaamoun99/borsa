@@ -12,6 +12,7 @@ export const NAV: Item[] = [
   { href: "/", label: "Dashboard", icon: "M3 12l9-8 9 8M5 10v10h14V10" },
   { href: "/holdings", label: "Holdings", icon: "M4 6h16M4 12h16M4 18h10" },
   { href: "/gold", label: "Gold", icon: "M7 8h10l3 9H4l3-9zM10 8l1-3h2l1 3" },
+  { href: "/currency", label: "Currency", icon: "M12 3v18M16 7H10a2.5 2.5 0 000 5h4a2.5 2.5 0 010 5H8" },
   { href: "/allocation", label: "Allocation", icon: "M12 3v9l7 4M21 12a9 9 0 11-9-9" },
   { href: "/transactions", label: "Transactions", icon: "M7 7h13l-3-3M17 17H4l3 3" },
   { href: "/prices", label: "Prices", icon: "M3 17l6-6 4 4 8-8M14 7h7v7" },

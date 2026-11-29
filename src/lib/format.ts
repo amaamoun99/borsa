@@ -36,6 +36,7 @@ export const ASSET_TYPE_LABEL: Record<string, string> = {
   FIXED_INCOME: "Fixed income",
   GOLD: "Gold",
   CASH_LIKE: "Money market / cash",
+  CURRENCY: "Foreign currency",
 };
 
 export const TX_TYPE_LABEL: Record<string, string> = {

@@ -14,7 +14,7 @@ export type BuilderBucket = { name: string; targetPercent: number; color: string
 export type TemplateView = { id: string; name: string; description: string; isSystem: boolean; riskLevel: RiskLevel | null; buckets: Omit<BuilderBucket, "assetIds">[] };
 type HeldAsset = { id: string; symbol: string; name: string; type: AssetType };
 
-const TYPES: AssetType[] = ["STOCK", "FUND", "FIXED_INCOME", "GOLD", "CASH_LIKE"];
+const TYPES: AssetType[] = ["STOCK", "FUND", "FIXED_INCOME", "GOLD", "CASH_LIKE", "CURRENCY"];
 
 function MiniDonut({ buckets }: { buckets: { targetPercent: number; color: string }[] }) {
   let acc = 0;

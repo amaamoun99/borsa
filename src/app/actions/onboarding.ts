@@ -5,9 +5,12 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { addOwnHolding } from "@/lib/own-savings";
+import { GOLD_KARATS } from "@/lib/portfolio/gold";
+import { CURRENCY_SYMBOLS } from "@/lib/portfolio/savings";
 
 const RISK = ["LOW", "MEDIUM", "HIGH"] as const;
-const TYPES = ["STOCK", "FUND", "FIXED_INCOME", "GOLD", "CASH_LIKE"] as const;
+const TYPES = ["STOCK", "FUND", "FIXED_INCOME", "GOLD", "CASH_LIKE", "CURRENCY"] as const;
 const money = z.number().finite().min(0);
 
 const holdingSchema = z
@@ -38,7 +41,20 @@ const brokerSchema = z.object({
   holdings: z.array(holdingSchema).max(100),
 });
 
+const savingSchema = z
+  .object({
+    kind: z.enum(["gold", "currency"]),
+    symbol: z.string(),
+    quantity: z.number().finite().positive("Enter how much you own"),
+    price: z.number().finite().positive("Enter the price you bought at"),
+    makingPerUnit: money.optional(),
+    todayPrice: money.optional(),
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  })
+  .refine((s) => (s.kind === "gold" ? GOLD_KARATS.map((k) => k.symbol as string) : CURRENCY_SYMBOLS).includes(s.symbol), "Unknown karat or currency");
+
 const onboardingSchema = z.object({
+  savings: z.array(savingSchema).max(50).default([]),
   riskProfile: z.enum(RISK),
   brokers: z.array(brokerSchema).max(20),
   templateId: z.string().nullable(),
@@ -55,7 +71,7 @@ export async function completeOnboarding(input: OnboardingInput): Promise<{ erro
   const user = await requireUser();
   const parsed = onboardingSchema.safeParse(input);
   if (!parsed.success) return { error: parsed.error.issues[0].message };
-  const { riskProfile, brokers, templateId } = parsed.data;
+  const { riskProfile, brokers, templateId, savings } = parsed.data;
   const today = new Date(new Date().toISOString().slice(0, 10) + "T00:00:00Z");
 
   // Without a real cash balance, holdings can't cost more than the money put in.
@@ -116,6 +132,8 @@ export async function completeOnboarding(input: OnboardingInput): Promise<{ erro
               });
           }
         }
+
+        for (const s of savings) await addOwnHolding(tx, user.id, s);
 
         if (templateId) {
           const t = await tx.allocationTemplate.findFirst({ where: { id: templateId, OR: [{ isSystem: true }, { ownerId: user.id }] } });

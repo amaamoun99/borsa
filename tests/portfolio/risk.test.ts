@@ -45,7 +45,7 @@ describe("riskMix", () => {
 });
 
 describe("system templates", () => {
-  const ALL: AssetType[] = ["STOCK", "FUND", "FIXED_INCOME", "GOLD", "CASH_LIKE"];
+  const ALL: AssetType[] = ["STOCK", "FUND", "FIXED_INCOME", "GOLD", "CASH_LIKE", "CURRENCY"];
   for (const t of SYSTEM_TEMPLATES) {
     it(`${t.name} sums to 100% and covers every asset type exactly once`, () => {
       expect(t.buckets.reduce((a, b) => a + b.targetPercent, 0)).toBe(100);
