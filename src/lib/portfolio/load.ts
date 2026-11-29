@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { buildHistory, PriceBook, summarize } from "./engine";
+import { buildHistory, PriceBook, resolveTransfers, summarize } from "./engine";
+import { toTxInput } from "./ledger-check";
 import type { AssetInfo, Strategy, TxInput } from "./types";
 
 export async function loadPortfolio(userId: string, opts: { accountId?: string } = {}) {
@@ -9,20 +10,10 @@ export async function loadPortfolio(userId: string, opts: { accountId?: string }
     include: { broker: true },
     orderBy: { createdAt: "asc" },
   });
-  const accountIds = opts.accountId ? accounts.filter((a) => a.id === opts.accountId).map((a) => a.id) : accounts.map((a) => a.id);
-
-  const rows = await db.transaction.findMany({ where: { accountId: { in: accountIds } }, orderBy: { date: "asc" } });
-  const txs: TxInput[] = rows.map((r) => ({
-    id: r.id,
-    accountId: r.accountId,
-    type: r.type,
-    assetId: r.assetId,
-    quantity: r.quantity ? Number(r.quantity) : null,
-    price: r.price ? Number(r.price) : null,
-    fees: Number(r.fees),
-    amount: Number(r.amount),
-    date: r.date,
-  }));
+  // Load every account even when showing one: a transfer's cost comes from the source account.
+  const rows = await db.transaction.findMany({ where: { accountId: { in: accounts.map((a) => a.id) } }, orderBy: { date: "asc" } });
+  const all = resolveTransfers(rows.map(toTxInput));
+  const txs: TxInput[] = opts.accountId ? all.filter((t) => t.accountId === opts.accountId) : all;
 
   const assetIds = [...new Set(txs.map((t) => t.assetId).filter(Boolean))] as string[];
   const [assetRows, priceRows, settingRows] = await Promise.all([
@@ -42,7 +33,7 @@ export async function loadPortfolio(userId: string, opts: { accountId?: string }
   );
   const book = new PriceBook(
     priceRows.map((p) => ({ assetId: p.assetId, date: p.date, price: Number(p.price) })),
-    txs,
+    all,
   );
   const now = new Date();
   const summary = summarize(txs, book, now);

@@ -31,6 +31,8 @@ npx tsx prisma/demo.ts <email>     # replaces that user's brokers with fake demo
 
 **Allocation (`allocation.ts`).** A user's active `AllocationPlan` has buckets with target percents. `bucketFor` assigns each valued item with this precedence: explicit asset assignment (`BucketAssignment`) → stock strategy (FUNDAMENTAL/TECHNICAL, stored per user in `UserAsset`) → asset type. Broker cash is treated as `CASH_LIKE`. Also provides drift, `splitDeposit`, `rebalanceDeltas`, and `SYSTEM_TEMPLATES` (seeded into `AllocationTemplate` with `isSystem`).
 
+**Transfers** between brokers are two rows (`TRANSFER_OUT`, `TRANSFER_IN`) sharing a `transferId`. They move units and cost basis, no cash; the cost counts as net deposits moving between the accounts. `resolveTransfers` recomputes that cost and must run on the full ledger before filtering by account. Delete both legs together.
+
 **Ledger validation.** `validateLedger` (`engine.ts`) requires every broker account to end each day with cash ≥ 0 and no short positions (checked per day, so same-day buy/sell in either entry order passes; same-day replay order is inflows → BUY → SELL → outflows). `checkLedgerChange` (`ledger-check.ts`) runs it on add/edit/delete of a transaction and only blocks changes that create or worsen a problem, so legacy out-of-balance data stays editable. The transaction form shows live cash/share hints from `loadBalances`.
 
 **Mutations** are server actions in `src/app/actions/` (`auth.ts`, `data.ts`, `onboarding.ts`): zod-validate `FormData`, call `requireUser()`, scope every query by `userId` (e.g. `deleteMany({ where: { id, userId } })`), then `revalidatePath("/", "layout")`. Forms use the `FormState` (`{ error?, ok? }`) return shape with `useActionState`.

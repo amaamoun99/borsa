@@ -15,6 +15,8 @@ const TONE: Record<string, string> = {
   DIVIDEND: "bg-emerald-50 text-emerald-700",
   FEE: "bg-red-50 text-down",
   ADJUSTMENT: "bg-slate-100 text-slate-700",
+  TRANSFER_IN: "bg-indigo-50 text-indigo-700",
+  TRANSFER_OUT: "bg-indigo-50 text-indigo-700",
 };
 
 export default async function TransactionsPage({ searchParams }: { searchParams: Promise<{ account?: string; type?: string }> }) {
@@ -90,10 +92,10 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
                     </td>
                     <td className="px-3 py-3">{t.account.nickname}</td>
                     <td className="px-3 py-3 font-medium">{t.asset?.symbol ?? "—"}</td>
-                    <td className="px-3 py-3 text-right tabular-nums">{t.quantity ? `${fmtNum(Number(t.quantity))} × ${fmtNum(Number(t.price))}` : "—"}</td>
+                    <td className="px-3 py-3 text-right tabular-nums">{t.quantity ? `${fmtNum(Number(t.quantity))}${t.price ? ` × ${fmtNum(Number(t.price))}` : ""}` : "—"}</td>
                     <td className="px-3 py-3 text-right tabular-nums text-muted">{t.feesN ? <M>{fmtNum(t.feesN, 2)}</M> : "—"}</td>
                     <td className={cn("px-3 py-3 text-right font-semibold tabular-nums", t.cash >= 0 ? "text-up" : "text-ink")}>
-                      <M>{fmtMoney(t.cash, t.account.currency, { sign: true })}</M>
+                      {t.transferId ? "—" : <M>{fmtMoney(t.cash, t.account.currency, { sign: true })}</M>}
                     </td>
                     <td className="px-5 py-2 text-right">
                       <Link href={`/transactions/${t.id}`} className="inline-flex min-h-9 items-center rounded-lg px-3 text-xs font-medium text-brand hover:bg-brand-soft">
@@ -116,10 +118,12 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
                     </div>
                     <p className="mt-1 truncate text-xs text-muted">
                       {fmtDate(t.date)} · {t.account.nickname}
-                      {t.quantity ? ` · ${fmtNum(Number(t.quantity))} × ${fmtNum(Number(t.price))}` : ""}
+                      {t.quantity ? ` · ${fmtNum(Number(t.quantity))}${t.price ? ` × ${fmtNum(Number(t.price))}` : ""}` : ""}
                     </p>
                   </div>
-                  <M className={cn("shrink-0 text-sm font-semibold", t.cash >= 0 ? "text-up" : "text-ink")}>{fmtMoney(t.cash, t.account.currency, { sign: true })}</M>
+                  {!t.transferId && (
+                    <M className={cn("shrink-0 text-sm font-semibold", t.cash >= 0 ? "text-up" : "text-ink")}>{fmtMoney(t.cash, t.account.currency, { sign: true })}</M>
+                  )}
                 </Link>
               </li>
             ))}

@@ -46,4 +46,6 @@ export const TX_TYPE_LABEL: Record<string, string> = {
   DIVIDEND: "Dividend",
   FEE: "Fee",
   ADJUSTMENT: "Adjustment",
+  TRANSFER_IN: "Transfer in",
+  TRANSFER_OUT: "Transfer out",
 };

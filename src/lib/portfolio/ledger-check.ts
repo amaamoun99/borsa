@@ -6,7 +6,7 @@ import type { TxInput } from "./types";
 
 type Row = Awaited<ReturnType<typeof db.transaction.findMany>>[number];
 
-export function toTxInput(r: Pick<Row, "id" | "accountId" | "type" | "assetId" | "quantity" | "price" | "fees" | "amount" | "date">): TxInput {
+export function toTxInput(r: Pick<Row, "id" | "accountId" | "type" | "assetId" | "quantity" | "price" | "fees" | "amount" | "date" | "transferId">): TxInput {
   return {
     id: r.id,
     accountId: r.accountId,
@@ -17,19 +17,20 @@ export function toTxInput(r: Pick<Row, "id" | "accountId" | "type" | "assetId" |
     fees: Number(r.fees),
     amount: Number(r.amount),
     date: r.date,
+    transferId: r.transferId,
   };
 }
 
 /**
  * Validates the user's ledger as it would be after a change (adding/replacing one transaction
- * and/or removing one). Returns a user-facing error message, or null when everything stays solvent.
+ * and/or removing some). Returns a user-facing error message, or null when everything stays solvent.
  */
-export async function checkLedgerChange(userId: string, change: { upsert?: TxInput[]; removeId?: string }): Promise<string | null> {
+export async function checkLedgerChange(userId: string, change: { upsert?: TxInput[]; removeIds?: string[] }): Promise<string | null> {
   const accounts = await db.brokerAccount.findMany({ where: { userId }, select: { id: true, nickname: true, currency: true } });
   const rows = await db.transaction.findMany({ where: { accountId: { in: accounts.map((a) => a.id) } } });
   const before = rows.map(toTxInput);
   let txs = before;
-  if (change.removeId) txs = txs.filter((t) => t.id !== change.removeId);
+  if (change.removeIds) txs = txs.filter((t) => !change.removeIds!.includes(t.id));
   if (change.upsert?.length) {
     const ids = new Set(change.upsert.map((t) => t.id));
     txs = [...txs.filter((t) => !ids.has(t.id)), ...change.upsert];

@@ -40,22 +40,24 @@ enum TxType {
   DIVIDEND
   FEE
   ADJUSTMENT
+  TRANSFER_IN
+  TRANSFER_OUT
 }
 
 model User {
-  id                String              @id @default(cuid())
-  email             String              @unique
-  name              String?
-  passwordHash      String
-  baseCurrency      String              @default("EGP")
-  riskProfile       RiskLevel?
-  onboardedAt       DateTime?
-  createdAt         DateTime            @default(now())
-  accounts          BrokerAccount[]
-  customAssets      Asset[]
-  allocationPlans   AllocationPlan[]
-  templates         AllocationTemplate[]
-  assetSettings     UserAsset[]
+  id              String               @id @default(cuid())
+  email           String               @unique
+  name            String?
+  passwordHash    String
+  baseCurrency    String               @default("EGP")
+  riskProfile     RiskLevel?
+  onboardedAt     DateTime?
+  createdAt       DateTime             @default(now())
+  accounts        BrokerAccount[]
+  customAssets    Asset[]
+  allocationPlans AllocationPlan[]
+  templates       AllocationTemplate[]
+  assetSettings   UserAsset[]
 }
 
 model Broker {
@@ -81,15 +83,15 @@ model BrokerAccount {
 }
 
 model Asset {
-  id           String        @id @default(cuid())
+  id           String             @id @default(cuid())
   symbol       String
   name         String
   type         AssetType
-  riskLevel    RiskLevel     @default(MEDIUM)
-  exchange     String        @default("EGX")
-  currency     String        @default("EGP")
+  riskLevel    RiskLevel          @default(MEDIUM)
+  exchange     String             @default("EGX")
+  currency     String             @default("EGP")
   ownerId      String?
-  owner        User?         @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  owner        User?              @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   prices       Price[]
   transactions Transaction[]
   assignments  BucketAssignment[]
@@ -100,35 +102,38 @@ model Asset {
 
 /// Per-user settings for an asset (an asset row can be shared by every user).
 model UserAsset {
-  id       String    @id @default(cuid())
-  userId   String
-  assetId  String
+  id        String     @id @default(cuid())
+  userId    String
+  assetId   String
   strategy  Strategy?
   /// Per-user overrides for shared (seeded) assets; null = use the asset's own value.
   type      AssetType?
   riskLevel RiskLevel?
-  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  asset    Asset     @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  asset     Asset      @relation(fields: [assetId], references: [id], onDelete: Cascade)
 
   @@unique([userId, assetId])
 }
 
 model Transaction {
-  id        String        @id @default(cuid())
-  accountId String
-  type      TxType
-  assetId   String?
-  quantity  Decimal?      @db.Decimal(20, 6)
-  price     Decimal?      @db.Decimal(20, 6)
-  fees      Decimal       @default(0) @db.Decimal(20, 6)
-  amount    Decimal       @db.Decimal(20, 6)
-  date      DateTime
-  note      String?
-  createdAt DateTime      @default(now())
-  account   BrokerAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  asset     Asset?        @relation(fields: [assetId], references: [id])
+  id         String        @id @default(cuid())
+  accountId  String
+  type       TxType
+  assetId    String?
+  quantity   Decimal?      @db.Decimal(20, 6)
+  price      Decimal?      @db.Decimal(20, 6)
+  fees       Decimal       @default(0) @db.Decimal(20, 6)
+  amount     Decimal       @db.Decimal(20, 6)
+  date       DateTime
+  note       String?
+  /// Shared by the two legs (out and in) of a move between broker accounts.
+  transferId String?
+  createdAt  DateTime      @default(now())
+  account    BrokerAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  asset      Asset?        @relation(fields: [assetId], references: [id])
 
   @@index([accountId, date])
+  @@index([transferId])
 }
 
 model Price {
@@ -180,13 +185,13 @@ model BucketAssignment {
 }
 
 model AllocationTemplate {
-  id          String  @id @default(cuid())
+  id          String     @id @default(cuid())
   name        String
   description String
-  isSystem    Boolean @default(false)
+  isSystem    Boolean    @default(false)
   riskLevel   RiskLevel?
   ownerId     String?
-  owner       User?   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  owner       User?      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   // [{ name, targetPercent, color, assetTypes: AssetType[] }]
   buckets     Json
 }

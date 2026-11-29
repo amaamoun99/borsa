@@ -5,7 +5,7 @@ const EPS = 1e-9;
 export function sortTx(txs: TxInput[]): TxInput[] {
   // Stable order: by date; on the same day money comes in first, then buys before sells
   // (so a same-day buy-then-sell day trade replays correctly), then money going out.
-  const rank: Record<string, number> = { DEPOSIT: 0, ADJUSTMENT: 1, DIVIDEND: 2, BUY: 3, SELL: 4, FEE: 5, WITHDRAWAL: 6 };
+  const rank: Record<string, number> = { DEPOSIT: 0, ADJUSTMENT: 1, DIVIDEND: 2, BUY: 3, TRANSFER_OUT: 3.1, TRANSFER_IN: 3.2, SELL: 4, FEE: 5, WITHDRAWAL: 6 };
   return [...txs].sort((a, b) => a.date.getTime() - b.date.getTime() || rank[a.type] - rank[b.type]);
 }
 
@@ -26,13 +26,25 @@ export function cashEffect(tx: TxInput): number {
       return -tx.amount;
     case "ADJUSTMENT":
       return tx.amount;
+    case "TRANSFER_IN":
+    case "TRANSFER_OUT":
+      return 0;
   }
 }
 
-/** Effect on net deposits (money you put in minus money you took out). */
+/** Signed change in units held (0 for transactions that don't move units). */
+export function quantityEffect(tx: TxInput): number {
+  if (tx.type === "BUY" || tx.type === "TRANSFER_IN") return tx.quantity ?? 0;
+  if (tx.type === "SELL" || tx.type === "TRANSFER_OUT") return -(tx.quantity ?? 0);
+  return 0;
+}
+
+/** Effect on net deposits (money you put in minus money you took out, including units moved). */
 export function depositEffect(tx: TxInput): number {
   if (tx.type === "DEPOSIT") return tx.amount;
   if (tx.type === "WITHDRAWAL") return -tx.amount;
+  if (tx.type === "TRANSFER_IN") return tx.amount;
+  if (tx.type === "TRANSFER_OUT") return -tx.amount;
   return 0;
 }
 
@@ -41,12 +53,14 @@ const posKey = (accountId: string, assetId: string) => `${accountId}::${assetId}
 /**
  * Replays transactions with the weighted-average cost method.
  * Buy fees are capitalised into cost; sell fees reduce realised P&L.
+ * A transfer moves units at the source's average cost without realising anything; `moved` collects
+ * that cost per transferId.
  */
-export function computePositions(txs: TxInput[]): Map<string, Position> {
+export function computePositions(txs: TxInput[], moved: Map<string, number> = new Map()): Map<string, Position> {
   const positions = new Map<string, Position>();
   for (const tx of sortTx(txs)) {
     if (!tx.assetId) continue;
-    if (tx.type !== "BUY" && tx.type !== "SELL" && tx.type !== "DIVIDEND") continue;
+    if (tx.type !== "DIVIDEND" && quantityEffect(tx) === 0) continue;
     const key = posKey(tx.accountId, tx.assetId);
     let p = positions.get(key);
     if (!p) {
@@ -57,12 +71,16 @@ export function computePositions(txs: TxInput[]): Map<string, Position> {
     if (tx.type === "BUY") {
       p.quantity += qty;
       p.costBasis += tx.amount + tx.fees;
-    } else if (tx.type === "SELL") {
-      const sellQty = Math.min(qty, p.quantity);
+    } else if (tx.type === "TRANSFER_IN") {
+      p.quantity += qty;
+      p.costBasis += (tx.transferId ? moved.get(tx.transferId) : undefined) ?? tx.amount;
+    } else if (tx.type === "SELL" || tx.type === "TRANSFER_OUT") {
+      const outQty = Math.min(qty, p.quantity);
       const avg = p.quantity > EPS ? p.costBasis / p.quantity : 0;
-      p.realized += tx.amount - tx.fees - avg * sellQty;
-      p.costBasis -= avg * sellQty;
-      p.quantity -= sellQty;
+      if (tx.type === "SELL") p.realized += tx.amount - tx.fees - avg * outQty;
+      else if (tx.transferId) moved.set(tx.transferId, avg * outQty);
+      p.costBasis -= avg * outQty;
+      p.quantity -= outQty;
       if (p.quantity < EPS) {
         p.quantity = 0;
         p.costBasis = 0;
@@ -73,6 +91,19 @@ export function computePositions(txs: TxInput[]): Map<string, Position> {
     p.avgCost = p.quantity > EPS ? p.costBasis / p.quantity : 0;
   }
   return positions;
+}
+
+/**
+ * Sets both legs of every transfer to the source's current cost basis, so editing an earlier buy
+ * carries through. Run on the full ledger, before filtering by account.
+ */
+export function resolveTransfers(txs: TxInput[]): TxInput[] {
+  const moved = new Map<string, number>();
+  computePositions(txs, moved);
+  return txs.map((t) => {
+    const cost = t.transferId ? moved.get(t.transferId) : undefined;
+    return cost === undefined ? t : { ...t, amount: cost };
+  });
 }
 
 /**
@@ -187,9 +218,7 @@ export function summarize(txs: TxInput[], book: PriceBook, asOf: Date = new Date
 
   const marketValue = holdingsValue + cash;
   const totalReturn = marketValue - netDeposits;
-  const flows = inScope
-    .filter((t) => t.type === "DEPOSIT" || t.type === "WITHDRAWAL")
-    .map((t) => ({ date: t.date, amount: t.type === "DEPOSIT" ? -t.amount : t.amount }));
+  const flows = inScope.filter((t) => depositEffect(t) !== 0).map((t) => ({ date: t.date, amount: -depositEffect(t) }));
   if (marketValue > 0) flows.push({ date: asOf, amount: marketValue });
 
   return {
@@ -200,7 +229,7 @@ export function summarize(txs: TxInput[], book: PriceBook, asOf: Date = new Date
     holdingsValue,
     marketValue,
     totalReturn,
-    returnPct: totalDeposits > 0 ? totalReturn / Math.max(netDeposits, EPS) : 0,
+    returnPct: totalDeposits > 0 || netDeposits > 0 ? totalReturn / Math.max(netDeposits, EPS) : 0,
     realized,
     unrealized,
     dividends,
@@ -267,10 +296,9 @@ export function buildHistory(txs: TxInput[], book: PriceBook, end: Date = new Da
       const tx = sorted[i++];
       cash += cashEffect(tx);
       net += depositEffect(tx);
-      if (tx.assetId && (tx.type === "BUY" || tx.type === "SELL")) {
-        const q = tx.quantity ?? 0;
-        qty.set(tx.assetId, Math.max(0, (qty.get(tx.assetId) ?? 0) + (tx.type === "BUY" ? q : -q)));
-      }
+      const q = quantityEffect(tx);
+      // Not clamped at 0: a same-day transfer pair must net out whichever leg comes first.
+      if (tx.assetId && q !== 0) qty.set(tx.assetId, (qty.get(tx.assetId) ?? 0) + q);
     }
     let value = cash;
     for (const [assetId, q] of qty) if (q > 0) value += q * (book.priceAt(assetId, cutoff) ?? 0);
@@ -309,10 +337,8 @@ export function validateLedger(txs: TxInput[]): LedgerProblem | null {
       while (i < sorted.length && dayKey(sorted[i].date) === day) {
         const t = sorted[i++];
         cash += cashEffect(t);
-        if (t.assetId && (t.type === "BUY" || t.type === "SELL")) {
-          const q = t.quantity ?? 0;
-          qty.set(t.assetId, (qty.get(t.assetId) ?? 0) + (t.type === "BUY" ? q : -q));
-        }
+        const q = quantityEffect(t);
+        if (t.assetId && q !== 0) qty.set(t.assetId, (qty.get(t.assetId) ?? 0) + q);
       }
       if (cash < -0.005) {
         consider({ kind: "cash", accountId, day, balance: cash });
@@ -336,9 +362,10 @@ export function balancesAsOf(txs: TxInput[], asOf: Date) {
   for (const t of txs) {
     if (startOfDay(t.date).getTime() > cutoff) continue;
     cash.set(t.accountId, (cash.get(t.accountId) ?? 0) + cashEffect(t));
-    if (t.assetId && (t.type === "BUY" || t.type === "SELL")) {
+    const q = quantityEffect(t);
+    if (t.assetId && q !== 0) {
       const k = `${t.accountId}::${t.assetId}`;
-      qty.set(k, (qty.get(k) ?? 0) + (t.type === "BUY" ? (t.quantity ?? 0) : -(t.quantity ?? 0)));
+      qty.set(k, (qty.get(k) ?? 0) + q);
     }
   }
   return { cash, qty };

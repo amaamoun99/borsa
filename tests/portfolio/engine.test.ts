@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildHistory, computePositions, PriceBook, summarize, xirr } from "@/lib/portfolio/engine";
+import { buildHistory, computePositions, PriceBook, resolveTransfers, summarize, validateLedger, xirr } from "@/lib/portfolio/engine";
 import type { TxInput } from "@/lib/portfolio/types";
 
 const d = (s: string) => new Date(`${s}T00:00:00Z`);
@@ -82,6 +82,39 @@ describe("summary as-of date", () => {
     const s = summarize(txs, new PriceBook([], txs), new Date("2026-03-01T08:00:00Z"));
     expect(s.cash).toBe(500);
     expect(s.netDeposits).toBe(500);
+  });
+});
+
+describe("transfers between brokers", () => {
+  const day = d("2026-01-01");
+  const ledger = [
+    tx({ type: "DEPOSIT", amount: 1000, date: day }),
+    tx({ type: "BUY", assetId: "A", quantity: 10, price: 100, amount: 1000, date: day }),
+    // Stored amounts are stale on purpose: the cost must come from the source position.
+    tx({ type: "TRANSFER_OUT", assetId: "A", quantity: 4, amount: 1, date: d("2026-01-02"), transferId: "m" }),
+    tx({ type: "TRANSFER_IN", accountId: "telda", assetId: "A", quantity: 4, amount: 1, date: d("2026-01-02"), transferId: "m" }),
+  ];
+  const all = resolveTransfers(ledger);
+  const book = new PriceBook([{ assetId: "A", date: d("2026-01-02"), price: 110 }], all);
+
+  it("moves units and cost without cash or realised P&L", () => {
+    const p = computePositions(all);
+    expect(p.get("thndr::A")).toMatchObject({ quantity: 6, costBasis: 600, realized: 0 });
+    expect(p.get("telda::A")).toMatchObject({ quantity: 4, costBasis: 400 });
+  });
+
+  it("moves net deposits between accounts and leaves the total unchanged", () => {
+    const total = summarize(all, book, d("2026-02-01"));
+    expect(total).toMatchObject({ netDeposits: 1000, cash: 0, marketValue: 1100 });
+    const dest = summarize(all.filter((t) => t.accountId === "telda"), book, d("2026-02-01"));
+    expect(dest).toMatchObject({ netDeposits: 400, marketValue: 440, totalReturn: 40 });
+    expect(buildHistory(all, book, d("2026-01-02")).at(-1)).toMatchObject({ netDeposits: 1000, value: 1100 });
+  });
+
+  it("rejects moving more than the source holds", () => {
+    expect(validateLedger(ledger)).toBeNull();
+    const tooMany = ledger.map((t) => (t.transferId ? { ...t, quantity: 11 } : t));
+    expect(validateLedger(tooMany)).toMatchObject({ kind: "position", accountId: "thndr" });
   });
 });
 

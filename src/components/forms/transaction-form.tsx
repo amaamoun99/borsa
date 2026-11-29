@@ -58,10 +58,16 @@ export function TransactionForm({
   const [date, setDate] = useState(defaults.date ?? new Date().toISOString().slice(0, 10));
   const [note, setNote] = useState(defaults.note ?? "");
   const [currentPrice, setCurrentPrice] = useState("");
+  const [toAccountId, setToAccountId] = useState("");
+  const isTransfer = type === "TRANSFER";
+  // A transfer is saved as two linked rows, so it is only offered when adding.
+  const types = defaults.id || accounts.length < 2 ? TYPES : [...TYPES, "TRANSFER" as const];
+  const destinations = accounts.filter((a) => a.id !== accountId);
+  const destinationId = destinations.some((a) => a.id === toAccountId) ? toAccountId : (destinations[0]?.id ?? "");
   const account = accounts.find((a) => a.id === accountId);
   const selectedAsset = assets.find((a) => a.id === assetId);
   const isTrade = type === "BUY" || type === "SELL";
-  const needsAsset = isTrade || type === "DIVIDEND";
+  const needsAsset = isTrade || isTransfer || type === "DIVIDEND";
 
   const total = useMemo(() => {
     const q = Number(qty);
@@ -91,8 +97,9 @@ export function TransactionForm({
         short: need > cashNow + 0.005,
       };
     }
-    if (type === "SELL" && selectedAsset) {
-      return { text: `You hold ${fmtNum(heldNow)} ${selectedAsset.symbol} in ${account.nickname}`, short: tradeQty > heldNow + 1e-6 };
+    if ((type === "SELL" || isTransfer) && selectedAsset) {
+      const wanted = isTransfer ? Number(qty) || 0 : tradeQty;
+      return { text: `You hold ${fmtNum(heldNow)} ${selectedAsset.symbol} in ${account.nickname}`, short: wanted > heldNow + 1e-6 };
     }
     return null;
   })();
@@ -114,8 +121,8 @@ export function TransactionForm({
 
       <div>
         <span className="mb-1.5 block text-xs font-medium text-muted">Type</span>
-        <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-7">
-          {TYPES.map((t) => (
+        <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-8">
+          {types.map((t) => (
             <button
               type="button"
               key={t}
@@ -125,14 +132,14 @@ export function TransactionForm({
                 type === t ? "border-brand bg-brand-soft text-brand-dark" : "border-line text-muted hover:bg-surface",
               )}
             >
-              {TX_TYPE_LABEL[t]}
+              {t === "TRANSFER" ? "Transfer" : TX_TYPE_LABEL[t]}
             </button>
           ))}
         </div>
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field label="Broker account">
+        <Field label={isTransfer ? "From broker" : "Broker account"}>
           <Select name="accountId" value={accountId} onChange={(e) => setAccountId(e.target.value)} required>
             {accounts.map((a) => (
               <option key={a.id} value={a.id}>
@@ -141,6 +148,17 @@ export function TransactionForm({
             ))}
           </Select>
         </Field>
+        {isTransfer && (
+          <Field label="To broker">
+            <Select name="toAccountId" value={destinationId} onChange={(e) => setToAccountId(e.target.value)} required>
+              {destinations.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.nickname} ({a.currency})
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
         <Field label="Date">
           <Input name="date" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
         </Field>
@@ -214,6 +232,10 @@ export function TransactionForm({
             </Field>
           )}
         </>
+      ) : isTransfer ? (
+        <Field label="Quantity to move" hint="The units move with their average cost. No cash changes in either broker.">
+          <Input name="quantity" type="number" step="any" min="0" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} required />
+        </Field>
       ) : (
         <Field
           label={type === "DIVIDEND" ? "Dividend amount (gross)" : type === "ADJUSTMENT" ? "Cash adjustment (+ or −)" : "Amount"}
@@ -223,7 +245,7 @@ export function TransactionForm({
         </Field>
       )}
 
-      {type !== "DEPOSIT" && type !== "WITHDRAWAL" && type !== "FEE" && type !== "ADJUSTMENT" && (
+      {!isTransfer && type !== "DEPOSIT" && type !== "WITHDRAWAL" && type !== "FEE" && type !== "ADJUSTMENT" && (
         <Field label={type === "DIVIDEND" ? "Tax withheld" : "Fees & commission"}>
           <Input name="fees" type="number" step="any" min="0" inputMode="decimal" value={fees} onChange={(e) => setFees(e.target.value)} placeholder="0" />
         </Field>
@@ -241,7 +263,7 @@ export function TransactionForm({
       {hint && (
         <p className={cn("rounded-xl px-3 py-2 text-sm", hint.short ? "bg-red-50 text-down" : "bg-surface text-muted")} role={hint.short ? "alert" : undefined}>
           {hint.text}
-          {hint.short && (type === "SELL" ? " — that’s more than you hold." : " — not enough cash. Add a deposit first or lower the amount.")}
+          {hint.short && (type === "SELL" || isTransfer ? " — that’s more than you hold." : " — not enough cash. Add a deposit first or lower the amount.")}
         </p>
       )}
       {saved && !state?.error && <p className="rounded-xl bg-brand-soft px-3 py-2 text-sm text-brand-dark">Saved. Add the next one.</p>}

@@ -4,6 +4,7 @@ import { DeleteTransaction } from "@/components/forms/delete-transaction";
 import { Card, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { fmtDate, fmtNum } from "@/lib/format";
 import { loadUserAssets } from "@/lib/portfolio/assets";
 import { loadBalances } from "@/lib/portfolio/ledger-check";
 
@@ -14,6 +15,26 @@ export default async function EditTransaction({ params }: { params: Promise<{ id
   const user = await requireUser();
   const tx = await db.transaction.findFirst({ where: { id, account: { userId: user.id } } });
   if (!tx) notFound();
+  if (tx.transferId) {
+    const legs = await db.transaction.findMany({
+      where: { transferId: tx.transferId, account: { userId: user.id } },
+      include: { account: true, asset: true },
+    });
+    const from = legs.find((l) => l.type === "TRANSFER_OUT")?.account.nickname ?? "a removed broker";
+    const to = legs.find((l) => l.type === "TRANSFER_IN")?.account.nickname ?? "a removed broker";
+    return (
+      <div className="mx-auto max-w-2xl">
+        <PageHeader title="Transfer" />
+        <Card>
+          <p className="text-sm">
+            {fmtNum(Number(tx.quantity))} {legs[0].asset?.symbol} moved from {from} to {to} on {fmtDate(tx.date)}.
+          </p>
+          <p className="mt-2 text-sm text-muted">Transfers can&apos;t be edited. To change one, delete it and add it again.</p>
+        </Card>
+        <DeleteTransaction id={tx.id} />
+      </div>
+    );
+  }
   const [accounts, assets] = await Promise.all([
     db.brokerAccount.findMany({ where: { userId: user.id } }),
     loadUserAssets(user.id),

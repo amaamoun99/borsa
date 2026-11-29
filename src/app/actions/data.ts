@@ -1,12 +1,14 @@
 "use server";
 
 import type { AssetType, Prisma, Strategy } from "@prisma/client";
+import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { checkLedgerChange } from "@/lib/portfolio/ledger-check";
+import { resolveTransfers } from "@/lib/portfolio/engine";
+import { checkLedgerChange, toTxInput } from "@/lib/portfolio/ledger-check";
 import { DEFAULT_RISK } from "@/lib/portfolio/risk";
 
 export type FormState = { error?: string; ok?: string } | undefined;
@@ -215,8 +217,52 @@ async function ownsAccount(userId: string, accountId: string) {
   return !!(await db.brokerAccount.findFirst({ where: { id: accountId, userId } }));
 }
 
+const transferSchema = z.object({
+  accountId: z.string().min(1, "Choose the broker to move from"),
+  toAccountId: z.string().min(1, "Choose the broker to move to"),
+  assetId: z.string({ required_error: "Choose an asset" }).min(1, "Choose an asset"),
+  quantity: z.coerce.number().finite().positive("Quantity must be greater than 0"),
+  date: z.string().min(1, "Pick a date"),
+  note: z.string().max(300).optional(),
+});
+
+/** Moves units between two of the user's broker accounts as a linked out/in pair. No cash moves. */
+async function saveTransfer(userId: string, form: FormData): Promise<FormState> {
+  const parsed = transferSchema.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const { accountId, toAccountId, assetId, quantity, note } = parsed.data;
+  if (accountId === toAccountId) return { error: "Choose two different brokers" };
+  const accounts = await db.brokerAccount.findMany({ where: { userId, id: { in: [accountId, toAccountId] } } });
+  if (accounts.length !== 2) return { error: "Unknown account" };
+  if (accounts[0].currency !== accounts[1].currency) return { error: "Both brokers must use the same currency" };
+
+  const date = new Date(`${parsed.data.date}T12:00:00Z`);
+  const transferId = randomUUID();
+  const leg = { assetId, quantity, fees: 0, amount: 0, date, transferId };
+  const out = { ...leg, accountId, type: "TRANSFER_OUT" as const };
+  const into = { ...leg, accountId: toAccountId, type: "TRANSFER_IN" as const };
+  // Same-day chains (A to B, then B to C) can't be replayed in a reliable order.
+  const chained = await db.transaction.findFirst({
+    where: { assetId, date, OR: [{ accountId, type: "TRANSFER_IN" }, { accountId: toAccountId, type: "TRANSFER_OUT" }] },
+  });
+  if (chained) return { error: "This would chain two transfers of the same asset on one day. Delete the other one and move it directly." };
+  const candidates = [
+    { id: "__out__", ...out },
+    { id: "__in__", ...into },
+  ];
+  const problem = await checkLedgerChange(userId, { upsert: candidates });
+  if (problem) return { error: problem };
+
+  const rows = await db.transaction.findMany({ where: { account: { userId } } });
+  const cost = resolveTransfers([...rows.map(toTxInput), ...candidates]).find((t) => t.id === "__out__")!.amount;
+  await db.transaction.createMany({ data: [out, into].map((d) => ({ ...d, amount: cost, note: note || null })) });
+  refresh();
+  redirect(form.get("again") === "1" ? "/transactions/new?saved=1" : "/transactions");
+}
+
 export async function saveTransaction(_: FormState, form: FormData): Promise<FormState> {
   const user = await requireUser();
+  if (form.get("type") === "TRANSFER") return saveTransfer(user.id, form);
   const parsed = txSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   if (!(await ownsAccount(user.id, parsed.data.accountId))) return { error: "Unknown account" };
@@ -235,6 +281,7 @@ export async function saveTransaction(_: FormState, form: FormData): Promise<For
   if (id) {
     const existing = await db.transaction.findFirst({ where: { id, account: { userId: user.id } } });
     if (!existing) return { error: "Transaction not found" };
+    if (existing.transferId) return { error: "Transfers can't be edited. Delete it and add it again." };
     await db.transaction.update({ where: { id }, data });
   } else if (isExistingHolding) {
     // A holding bought before tracking started was paid for with money already counted in the
@@ -274,9 +321,12 @@ export async function deleteTransaction(_: FormState, form: FormData): Promise<F
   const existing = await db.transaction.findFirst({ where: { id, account: { userId: user.id } } });
   if (!existing) return { error: "Transaction not found" };
   // e.g. deleting a deposit that later buys or withdrawals depended on.
-  const problem = await checkLedgerChange(user.id, { removeId: id });
+  // Both legs of a transfer go together.
+  const where = existing.transferId ? { transferId: existing.transferId, account: { userId: user.id } } : { id };
+  const removeIds = (await db.transaction.findMany({ where, select: { id: true } })).map((t) => t.id);
+  const problem = await checkLedgerChange(user.id, { removeIds });
   if (problem) return { error: `Can't delete this: ${problem.charAt(0).toLowerCase()}${problem.slice(1)}` };
-  await db.transaction.delete({ where: { id } });
+  await db.transaction.deleteMany({ where: { id: { in: removeIds } } });
   refresh();
   redirect("/transactions");
 }
