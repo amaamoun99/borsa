@@ -12,6 +12,7 @@ export interface BucketDef {
 
 export interface ValuedItem {
   assetId: string | null; // null = broker cash
+  cost?: number; // cost basis of a holding, for profit per bucket
   type: AssetType;
   strategy?: Strategy | null;
   value: number;
@@ -23,12 +24,15 @@ export interface BucketState extends BucketDef {
   drift: number; // percentage points, actual − target
   driftValue: number; // EGP, actual − target value
   targetValue: number;
+  profit: number; // unrealised, value − cost
+  profitPct: number | null; // null when the bucket holds nothing with a cost
 }
 
 export interface AllocationState {
   buckets: BucketState[];
   unassignedValue: number;
-  total: number; // value covered by buckets (unassigned excluded)
+  total: number; // buckets + broker cash (unassigned excluded)
+  cash: number; // uninvested broker cash: part of the total, but in no bucket
   targetSum: number;
 }
 
@@ -46,24 +50,42 @@ export function bucketFor(item: ValuedItem, buckets: BucketDef[]): BucketDef | n
 
 export function computeAllocation(items: ValuedItem[], buckets: BucketDef[]): AllocationState {
   const values = new Map<string, number>(buckets.map((b) => [b.id, 0]));
+  const costs = new Map<string, number>();
+  const gains = new Map<string, number>();
   let unassignedValue = 0;
+  let cash = 0;
   for (const it of items) {
     if (it.value <= 0) continue;
+    // Cash waiting in a broker isn't invested, so it never counts as a fixed income or money market fund.
+    if (it.assetId === null) {
+      cash += it.value;
+      continue;
+    }
     const b = bucketFor(it, buckets);
-    if (b) values.set(b.id, (values.get(b.id) ?? 0) + it.value);
-    else unassignedValue += it.value;
+    if (!b) {
+      unassignedValue += it.value;
+      continue;
+    }
+    values.set(b.id, (values.get(b.id) ?? 0) + it.value);
+    if (it.cost !== undefined) {
+      costs.set(b.id, (costs.get(b.id) ?? 0) + it.cost);
+      gains.set(b.id, (gains.get(b.id) ?? 0) + it.value - it.cost);
+    }
   }
-  const total = [...values.values()].reduce((a, b) => a + b, 0);
+  const total = [...values.values()].reduce((a, b) => a + b, cash);
   const targetSum = buckets.reduce((a, b) => a + b.targetPercent, 0);
   return {
     total,
+    cash,
     unassignedValue,
     targetSum,
     buckets: buckets.map((b) => {
       const value = values.get(b.id) ?? 0;
       const actualPercent = total > 0 ? (value / total) * 100 : 0;
       const targetValue = (b.targetPercent / 100) * total;
-      return { ...b, value, actualPercent, drift: actualPercent - b.targetPercent, driftValue: value - targetValue, targetValue };
+      const profit = gains.get(b.id) ?? 0;
+      const cost = costs.get(b.id) ?? 0;
+      return { ...b, value, actualPercent, drift: actualPercent - b.targetPercent, driftValue: value - targetValue, targetValue, profit, profitPct: cost > 0 ? profit / cost : null };
     }),
   };
 }

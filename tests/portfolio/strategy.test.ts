@@ -14,7 +14,7 @@ describe("strategy buckets", () => {
       { assetId: "FWRY", type: "STOCK", strategy: "TECHNICAL", value: 1500 },
       { assetId: "ETEL", type: "STOCK", strategy: null, value: 500 }, // unmarked → falls back to the STOCK type bucket
       { assetId: "PINNED", type: "STOCK", strategy: "TECHNICAL", value: 1000 }, // explicit assignment wins over strategy
-      { assetId: null, type: "CASH_LIKE", value: 4000 },
+      { assetId: "MMF", type: "CASH_LIKE", value: 4000 },
     ],
     buckets,
   );

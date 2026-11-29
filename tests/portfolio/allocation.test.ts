@@ -13,7 +13,7 @@ describe("allocation 50/30/20", () => {
       { assetId: "COMI", type: "STOCK", value: 6000 },
       { assetId: "MEYA", type: "FUND", value: 2000 },
       { assetId: "GOLDFUND", type: "GOLD", value: 1000 }, // explicit assignment → Funds
-      { assetId: null, type: "CASH_LIKE", value: 1000 },
+      { assetId: "MMF", type: "CASH_LIKE", value: 1000 },
     ],
     buckets,
   );
@@ -48,6 +48,19 @@ describe("allocation 50/30/20", () => {
     expect(deltas[1]).toBeCloseTo(0);
     expect(deltas[2]).toBeCloseTo(1000);
     expect(deltas.reduce((a, b) => a + b, 0)).toBeCloseTo(0);
+  });
+
+  it("keeps broker cash out of every bucket but inside the total", () => {
+    const s = computeAllocation(
+      [
+        { assetId: "MMF", type: "CASH_LIKE", value: 1100, cost: 1000 },
+        { assetId: null, type: "CASH_LIKE", value: 900 },
+      ],
+      buckets,
+    );
+    expect(s).toMatchObject({ total: 2000, cash: 900, unassignedValue: 0 });
+    expect(s.buckets[2]).toMatchObject({ value: 1100, profit: 100, profitPct: 0.1 });
+    expect(s.buckets[0].profitPct).toBeNull();
   });
 
   it("reports unassigned value separately", () => {

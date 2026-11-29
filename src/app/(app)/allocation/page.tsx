@@ -6,7 +6,7 @@ import { Donut, TargetActualBars } from "@/components/charts";
 import { Button, Card, CardTitle, LinkButton, M, PageHeader, Select } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { cn, fmtMoney } from "@/lib/format";
+import { cn, fmtMoney, fmtPct, toneClass } from "@/lib/format";
 import { loadPortfolio } from "@/lib/portfolio/load";
 import { allocationFor, loadActivePlan } from "@/lib/portfolio/plan";
 
@@ -95,11 +95,12 @@ export default async function AllocationPage({ searchParams }: { searchParams: P
               <CardTitle>Target vs actual</CardTitle>
               <TargetActualBars data={state.buckets.map((b) => ({ name: b.name, target: b.targetPercent, actual: b.actualPercent, color: b.color }))} />
               <div className="mt-6 overflow-x-auto">
-                <table className="w-full min-w-[28rem] text-sm">
+                <table className="w-full min-w-[34rem] text-sm">
                   <thead>
                     <tr className="border-b border-line text-left text-xs text-muted">
                       <th className="py-2 font-medium">Bucket</th>
                       <th className="py-2 text-right font-medium">Value</th>
+                      <th className="py-2 text-right font-medium">Profit</th>
                       <th className="py-2 text-right font-medium">Target value</th>
                       <th className="py-2 text-right font-medium">Difference</th>
                     </tr>
@@ -109,19 +110,47 @@ export default async function AllocationPage({ searchParams }: { searchParams: P
                       <tr key={b.id}>
                         <td className="py-2.5 font-medium">{b.name}</td>
                         <td className="py-2.5 text-right tabular-nums"><M>{fmtMoney(b.value, cur)}</M></td>
+                        <td className={cn("py-2.5 text-right tabular-nums", b.profitPct === null ? "text-muted" : toneClass(b.profit))}>
+                          {b.profitPct === null ? (
+                            "—"
+                          ) : (
+                            <>
+                              <M>{fmtMoney(b.profit, cur, { sign: true })}</M>
+                              <span className="block text-xs">{fmtPct(b.profitPct, { sign: true })}</span>
+                            </>
+                          )}
+                        </td>
                         <td className="py-2.5 text-right tabular-nums"><M>{fmtMoney(b.targetValue, cur)}</M></td>
                         <td className={cn("py-2.5 text-right tabular-nums", Math.abs(b.drift) > threshold ? "font-semibold text-amber-600" : "text-muted")}>
                           <M>{fmtMoney(b.driftValue, cur, { sign: true })}</M>
                         </td>
                       </tr>
                     ))}
+                    {state.cash > 0 && (
+                      <tr>
+                        <td className="py-2.5 font-medium">
+                          Cash <span className="block text-xs font-normal text-muted">Not invested yet</span>
+                        </td>
+                        <td className="py-2.5 text-right tabular-nums"><M>{fmtMoney(state.cash, cur)}</M></td>
+                        <td className="py-2.5 text-right text-muted">—</td>
+                        <td className="py-2.5 text-right text-muted">—</td>
+                        <td className="py-2.5 text-right text-muted">—</td>
+                      </tr>
+                    )}
                   </tbody>
                 </table>
               </div>
             </Card>
             <Card>
               <CardTitle>Actual split</CardTitle>
-              <Donut data={state.buckets.map((b) => ({ name: b.name, value: b.value, color: b.color }))} currency={cur} centerLabel="Allocated" />
+              <Donut
+                data={[
+                  ...state.buckets.map((b) => ({ name: b.name, value: b.value, color: b.color })),
+                  ...(state.cash > 0 ? [{ name: "Cash", value: state.cash, color: "#CBD5E1" }] : []),
+                ]}
+                currency={cur}
+                centerLabel="Total"
+              />
               <p className="mt-6 mb-3 text-xs font-medium text-muted">Target</p>
               <div className="flex h-3 overflow-hidden rounded-full">
                 {state.buckets.map((b) => (

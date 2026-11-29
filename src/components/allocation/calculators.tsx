@@ -46,6 +46,11 @@ export function RebalanceTable({ state, currency }: { state: AllocationState; cu
     <Card>
       <CardTitle>Full rebalance</CardTitle>
       <p className="-mt-2 mb-4 text-sm text-muted">What it would take to land exactly on target with your current total. Broker fees aren’t included.</p>
+      {state.cash > 0 && (
+        <p className="mb-2 text-sm text-muted">
+          Buys include investing your <M>{fmtMoney(state.cash, currency)}</M> of broker cash.
+        </p>
+      )}
       <ul className="divide-y divide-line">
         {state.buckets.map((b, i) => {
           const d = deltas[i].delta;
