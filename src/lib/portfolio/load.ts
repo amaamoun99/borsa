@@ -103,7 +103,7 @@ export type StrategyKey = Strategy | "NONE";
  * realised P&L from trading shows up even after a position is sold.
  */
 export function strategyBreakdown(holdings: ReturnType<typeof mergedHoldings>) {
-  const keys: StrategyKey[] = ["FUNDAMENTAL", "TECHNICAL", "NONE"];
+  const keys: StrategyKey[] = ["FUNDAMENTAL", "TECHNICAL", "IPO", "NONE"];
   const groups = Object.fromEntries(keys.map((k) => [k, { value: 0, cost: 0, unrealized: 0, realized: 0, open: 0 }])) as Record<
     StrategyKey,
     { value: number; cost: number; unrealized: number; realized: number; open: number }

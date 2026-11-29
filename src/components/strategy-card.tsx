@@ -21,14 +21,15 @@ export function StrategyCard({
   const rows: { key: StrategyKey; label: string; hint?: string }[] = [
     { key: "FUNDAMENTAL", label: STRATEGY_LABEL.FUNDAMENTAL, hint: STRATEGY_HINT.FUNDAMENTAL },
     { key: "TECHNICAL", label: STRATEGY_LABEL.TECHNICAL, hint: STRATEGY_HINT.TECHNICAL },
+    { key: "IPO", label: STRATEGY_LABEL.IPO, hint: STRATEGY_HINT.IPO },
     { key: "NONE", label: "Not marked" },
   ];
   const pct = (v: number) => (portfolioValue > 0 ? `${((v / portfolioValue) * 100).toFixed(1)}%` : "—");
 
   return (
     <Card>
-      <CardTitle action={<Link href="/holdings" className="text-xs font-medium text-brand hover:underline">Mark stocks</Link>}>Fundamental vs technical</CardTitle>
-      {stocksValue === 0 && groups.FUNDAMENTAL.realized === 0 && groups.TECHNICAL.realized === 0 ? (
+      <CardTitle action={<Link href="/holdings" className="text-xs font-medium text-brand hover:underline">Mark stocks</Link>}>Stocks by strategy</CardTitle>
+      {stocksValue === 0 && rows.every((r) => groups[r.key].realized === 0) ? (
         <p className="text-sm text-muted">No stocks yet. When you buy stocks, mark each one as fundamental (hold for years) or technical (trading).</p>
       ) : (
         <>
@@ -40,7 +41,7 @@ export function StrategyCard({
           <ul className="mt-4 space-y-3">
             {rows.map((r) => {
               const g = groups[r.key];
-              if (r.key === "NONE" && g.value === 0 && g.realized === 0) return null;
+              if ((r.key === "NONE" || r.key === "IPO") && g.value === 0 && g.realized === 0) return null;
               return (
                 <li key={r.key}>
                   <div className="flex items-baseline justify-between gap-2">

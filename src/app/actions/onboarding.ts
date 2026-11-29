@@ -27,7 +27,7 @@ const holdingSchema = z
     quantity: z.number().finite().positive("Quantity must be more than 0"),
     avgCost: z.number().finite().positive("Average cost must be more than 0"),
     currentPrice: z.number().finite().min(0).optional(),
-    strategy: z.enum(["FUNDAMENTAL", "TECHNICAL"]).optional(),
+    strategy: z.enum(["FUNDAMENTAL", "TECHNICAL", "IPO"]).optional(),
   })
   .refine((h) => h.assetId || h.newAsset, "Choose an asset for every holding");
 
@@ -140,7 +140,7 @@ export async function completeOnboarding(input: OnboardingInput): Promise<{ erro
           if (t) {
             await tx.allocationPlan.updateMany({ where: { userId: user.id }, data: { active: false } });
             const plan = await tx.allocationPlan.create({ data: { userId: user.id, name: t.name, active: true } });
-            const buckets = t.buckets as { name: string; targetPercent: number; color: string; assetTypes: AssetType[]; strategies?: ("FUNDAMENTAL" | "TECHNICAL")[] }[];
+            const buckets = t.buckets as { name: string; targetPercent: number; color: string; assetTypes: AssetType[]; strategies?: ("FUNDAMENTAL" | "TECHNICAL" | "IPO")[] }[];
             await tx.allocationBucket.createMany({
               data: buckets.map((bk, i) => ({ planId: plan.id, name: bk.name, targetPercent: bk.targetPercent, color: bk.color, assetTypes: bk.assetTypes, strategies: bk.strategies ?? [], sortOrder: i })),
             });

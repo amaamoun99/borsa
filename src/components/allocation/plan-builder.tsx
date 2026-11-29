@@ -7,7 +7,7 @@ import { PALETTE } from "@/components/charts";
 import { Badge, Button, Card, CardTitle, Field, Input, Select } from "@/components/ui";
 import { ASSET_TYPE_LABEL, cn } from "@/lib/format";
 import { RISK_BADGE, RISK_SHORT } from "@/lib/portfolio/risk";
-import { STRATEGIES, STRATEGY_LABEL } from "@/lib/portfolio/strategy";
+import { STRATEGIES, STRATEGY_BADGE, STRATEGY_LABEL } from "@/lib/portfolio/strategy";
 import type { AssetType, RiskLevel, Strategy } from "@/lib/portfolio/types";
 
 export type BuilderBucket = { name: string; targetPercent: number; color: string; assetTypes: AssetType[]; strategies?: Strategy[]; assetIds: string[] };
@@ -190,7 +190,7 @@ export function PlanBuilder({
                       onClick={() => update(i, { strategies: on ? list.filter((x) => x !== st) : [...list, st] })}
                       className={cn(
                         "min-h-10 rounded-full border px-3 text-sm",
-                        on ? (st === "FUNDAMENTAL" ? "border-emerald-500 bg-emerald-50 text-emerald-700" : "border-orange-400 bg-orange-50 text-orange-700") : "border-line text-muted",
+                        on ? cn("border-current", STRATEGY_BADGE[st]) : "border-line text-muted",
                         disabled && "cursor-not-allowed opacity-40",
                       )}
                     >

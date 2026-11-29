@@ -64,6 +64,7 @@ export default async function Dashboard() {
   const byStrategy: Slice[] = [
     { name: STRATEGY_LABEL.FUNDAMENTAL, value: strat.groups.FUNDAMENTAL.value, color: STRATEGY_COLOR.FUNDAMENTAL },
     { name: STRATEGY_LABEL.TECHNICAL, value: strat.groups.TECHNICAL.value, color: STRATEGY_COLOR.TECHNICAL },
+    { name: STRATEGY_LABEL.IPO, value: strat.groups.IPO.value, color: STRATEGY_COLOR.IPO },
     { name: "Stocks not marked", value: strat.groups.NONE.value, color: STRATEGY_COLOR.NONE },
     { name: "Everything else", value: Math.max(0, s.marketValue - strat.stocksValue), color: "#E2E8F0" },
   ];

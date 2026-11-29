@@ -12,6 +12,7 @@ const FILTERS: { key: "ALL" | StrategyKey; label: string }[] = [
   { key: "ALL", label: "All" },
   { key: "FUNDAMENTAL", label: STRATEGY_LABEL.FUNDAMENTAL },
   { key: "TECHNICAL", label: STRATEGY_LABEL.TECHNICAL },
+  { key: "IPO", label: STRATEGY_LABEL.IPO },
   { key: "NONE", label: "Not marked" },
 ];
 

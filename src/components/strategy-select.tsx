@@ -42,7 +42,7 @@ export function StrategyToggle({ value, onChange, name }: { value: Strategy | nu
   return (
     <div>
       {name && <input type="hidden" name={name} value={value ?? ""} />}
-      <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Strategy">
+      <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Strategy">
         {STRATEGIES.map((s) => (
           <button
             key={s}
@@ -52,7 +52,7 @@ export function StrategyToggle({ value, onChange, name }: { value: Strategy | nu
             onClick={() => onChange(value === s ? null : s)}
             className={cn(
               "min-h-11 rounded-xl border px-3 text-sm font-medium transition-colors",
-              value === s ? (s === "FUNDAMENTAL" ? "border-emerald-500 bg-emerald-50 text-emerald-700" : "border-orange-400 bg-orange-50 text-orange-700") : "border-line text-muted hover:bg-surface",
+              value === s ? cn("border-current", STRATEGY_BADGE[s]) : "border-line text-muted hover:bg-surface",
             )}
           >
             {STRATEGY_LABEL[s]}

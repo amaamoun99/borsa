@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { TransactionForm } from "@/components/forms/transaction-form";
 import { DeleteTransaction } from "@/components/forms/delete-transaction";
-import { Card, PageHeader } from "@/components/ui";
+import { Card, LinkButton, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { fmtDate, fmtNum } from "@/lib/format";
@@ -16,6 +16,19 @@ export default async function EditTransaction({ params }: { params: Promise<{ id
   const user = await requireUser();
   const tx = await db.transaction.findFirst({ where: { id, account: { userId: user.id } } });
   if (!tx) notFound();
+  if (tx.transferId && (await db.ipoSubscription.findFirst({ where: { id: tx.transferId } }))) {
+    return (
+      <div className="mx-auto max-w-2xl">
+        <PageHeader title="IPO entry" />
+        <Card>
+          <p className="text-sm">This entry from {fmtDate(tx.date)} belongs to an IPO subscription. Record the allocation or remove it on the IPO page.</p>
+          <LinkButton href="/ipo" variant="secondary" className="mt-3">
+            Open IPOs
+          </LinkButton>
+        </Card>
+      </div>
+    );
+  }
   if (tx.transferId && !tx.type.startsWith("TRANSFER")) {
     return (
       <div className="mx-auto max-w-2xl">

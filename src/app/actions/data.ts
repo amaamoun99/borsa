@@ -9,6 +9,7 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { resolveTransfers } from "@/lib/portfolio/engine";
 import { OWN_BROKERS } from "@/lib/portfolio/savings";
+import { STRATEGY_LABEL } from "@/lib/portfolio/strategy";
 import { checkLedgerChange, toTxInput } from "@/lib/portfolio/ledger-check";
 import { DEFAULT_RISK } from "@/lib/portfolio/risk";
 
@@ -17,7 +18,7 @@ export type FormState = { error?: string; ok?: string } | undefined;
 const num = z.preprocess((v) => (v === "" || v == null ? undefined : Number(v)), z.number().finite().optional());
 const ASSET_TYPES = ["STOCK", "FUND", "FIXED_INCOME", "GOLD", "CASH_LIKE", "CURRENCY"] as const;
 const RISK = ["LOW", "MEDIUM", "HIGH"] as const;
-const STRATEGY = ["FUNDAMENTAL", "TECHNICAL"] as const;
+const STRATEGY = ["FUNDAMENTAL", "TECHNICAL", "IPO"] as const;
 
 function refresh() {
   revalidatePath("/", "layout");
@@ -217,6 +218,11 @@ function toTxData(v: z.infer<typeof txSchema>) {
   };
 }
 
+async function pendingIpoError(accountId: string, assetId: string) {
+  const pending = await db.ipoSubscription.findFirst({ where: { accountId, assetId, allocatedQty: null } });
+  return pending ? "This IPO is still waiting for allocation. Record it on the IPO page first." : null;
+}
+
 async function ownsAccount(userId: string, accountId: string) {
   // Physical gold is only changed from the Gold page, which keeps its cash at zero.
   return !!(await db.brokerAccount.findFirst({ where: { id: accountId, userId, broker: { name: { notIn: OWN_BROKERS } } } }));
@@ -251,6 +257,8 @@ async function saveTransfer(userId: string, form: FormData): Promise<FormState> 
     where: { assetId, date, OR: [{ accountId, type: "TRANSFER_IN" }, { accountId: toAccountId, type: "TRANSFER_OUT" }] },
   });
   if (chained) return { error: "This would chain two transfers of the same asset on one day. Delete the other one and move it directly." };
+  const waiting = await pendingIpoError(accountId, assetId);
+  if (waiting) return { error: waiting };
   const candidates = [
     { id: "__out__", ...out },
     { id: "__in__", ...into },
@@ -272,6 +280,10 @@ export async function saveTransaction(_: FormState, form: FormData): Promise<For
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   if (!(await ownsAccount(user.id, parsed.data.accountId))) return { error: "Unknown account" };
   const data = toTxData(parsed.data);
+  if (data.type === "SELL") {
+    const waiting = await pendingIpoError(data.accountId, data.assetId!);
+    if (waiting) return { error: waiting };
+  }
   const id = form.get("id") ? String(form.get("id")) : null;
   const isExistingHolding = !id && !!parsed.data.existing && data.type === "BUY";
 
@@ -332,6 +344,7 @@ export async function deleteTransaction(_: FormState, form: FormData): Promise<F
   const problem = await checkLedgerChange(user.id, { removeIds });
   if (problem) return { error: `Can't delete this: ${problem.charAt(0).toLowerCase()}${problem.slice(1)}` };
   await db.transaction.deleteMany({ where: { id: { in: removeIds } } });
+  if (existing.transferId) await db.ipoSubscription.deleteMany({ where: { id: existing.transferId } });
   refresh();
   redirect("/transactions");
 }
@@ -400,7 +413,7 @@ export async function savePlan(input: z.input<typeof planSchema>): Promise<{ err
   const seenStrategy = new Set<string>();
   for (const b of p.buckets)
     for (const st of b.strategies) {
-      if (seenStrategy.has(st)) return { error: `${st === "FUNDAMENTAL" ? "Fundamental" : "Technical"} stocks are in more than one bucket` };
+      if (seenStrategy.has(st)) return { error: `${STRATEGY_LABEL[st]} stocks are in more than one bucket` };
       seenStrategy.add(st);
     }
 
